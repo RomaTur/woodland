@@ -5,6 +5,7 @@ import {
   useWarehouseCommand,
 } from '../../state/warehouse/useWarehouse';
 import { reservedQuantity } from '../../domain/engine';
+import { lotQualityIssue } from '../../domain/quality/eligibility';
 import type { StockLot } from '../../domain/types';
 import { Button, Field, Heading, Tag, palette, styles } from '../../shared/ui';
 export function Stock() {
@@ -31,6 +32,7 @@ export function Stock() {
     );
   if (selected) {
     const current = state.stock.find(l => l.key === selected.key)!;
+    const qualityIssue = lotQualityIssue(state, current);
     return (
       <View style={styles.section}>
         <Heading
@@ -52,6 +54,7 @@ export function Stock() {
             В партии {current.quantity} шт. · В подборе по артикулу{' '}
             {reservedQuantity(state, current.sku)} шт.
           </Text>
+          {qualityIssue && <Text style={styles.text}>{qualityIssue}</Text>}
           <Field
             label="Фактически на ячейке, шт."
             numeric

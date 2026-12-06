@@ -605,3 +605,55 @@ test('rejects persisted lot debits whose amounts do not match the shipment', () 
   });
   expect(() => decodeSnapshot(JSON.stringify(dispatched))).toThrow(/snapshot/i);
 });
+
+test('requires a fresh lot release after an increased balance even with a new order release', () => {
+  const lotKey = 'lot-tabletop-oak-second';
+  let state = ready(withSecondOakLot(1));
+  state = decideOakLot(state, lotKey, 'hold');
+  state = decideOakLot(state, lotKey, 'released');
+  state = apply(state, {
+    type: 'adjust',
+    lotKey,
+    quantity: 5,
+    reason: 'Пересчёт',
+  });
+  state = sign(update(draft(state)));
+  expect(() => apply(state, { type: 'dispatch', jobKey: 'job-101' })).toThrow(
+    /допуск партии устарел/i,
+  );
+
+  state = decideOakLot(state, lotKey, 'released');
+  expect(
+    apply(state, { type: 'dispatch', jobKey: 'job-101' }).jobs[0].stage,
+  ).toBe('dispatched');
+});
+
+test('preserves the lot release after its balance decreases', () => {
+  const lotKey = 'lot-tabletop-oak-second';
+  let state = decideOakLot(ready(withSecondOakLot(1)), lotKey, 'released');
+  state = apply(state, {
+    type: 'adjust',
+    lotKey,
+    quantity: 3,
+    reason: 'Пересчёт',
+  });
+  state = sign(update(draft(state)));
+  expect(
+    apply(state, { type: 'dispatch', jobKey: 'job-101' }).jobs[0].stage,
+  ).toBe('dispatched');
+});
+
+test('requires a fresh lot release if the signed lot attributes change', () => {
+  const lotKey = 'lot-tabletop-oak-second';
+  const released = decideOakLot(ready(withSecondOakLot(1)), lotKey, 'released');
+  const moved = {
+    ...released,
+    stock: released.stock.map(lot =>
+      lot.key === lotKey ? { ...lot, location: 'Г-05' } : lot,
+    ),
+  };
+  const approved = sign(update(draft(moved)));
+  expect(() =>
+    apply(approved, { type: 'dispatch', jobKey: 'job-101' }),
+  ).toThrow(/допуск партии устарел/i);
+});
