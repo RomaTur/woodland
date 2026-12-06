@@ -222,6 +222,7 @@ class WoodlandDeviceModule(private val context: ReactApplicationContext) : React
   }
 
   @ReactMethod fun beginPhotoAttachment(fileName: String, promise: Promise) = run(promise) {
+    requireUnlocked()
     photoStore.beginAttachment(requirePhotoName(fileName))
     promise.resolve(null)
   }

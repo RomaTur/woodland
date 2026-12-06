@@ -64,6 +64,7 @@ class OwnedAssetStoreTest {
     store.write(pending, awaitingAttachment = true) { it.write(3) }
     partial.writeByte(9)
     recreated.retainOnly(setOf(linked.name))
+    recreated.finishAttachment(pending.name, attached = false)
 
     assertTrue(linked.isFile)
     assertTrue(pending.isFile)

@@ -25,23 +25,31 @@ export function useInspectionFiles({
         setMessage('Съёмка отменена.');
         return;
       }
-      await device.beginPhotoAttachment(photo.fileName);
-      const attached = await patchInspection({
-        photos: [
-          ...item.photos,
-          {
-            fileName: photo.fileName,
-            uri: photo.uri,
-            category: target,
-            caption: description.trim(),
-            capturedAt: new Date().toISOString(),
-          },
-        ],
-      });
+      let attached: boolean | undefined = false;
       try {
-        await device.finishPhotoCapture(photo.fileName, attached);
-      } catch {
-        /* Startup reconciles the file against the saved inspections. */
+        await device.beginPhotoAttachment(photo.fileName);
+        attached = undefined;
+        attached = await patchInspection({
+          photos: [
+            ...item.photos,
+            {
+              fileName: photo.fileName,
+              uri: photo.uri,
+              category: target,
+              caption: description.trim(),
+              capturedAt: new Date().toISOString(),
+            },
+          ],
+        });
+      } finally {
+        // An unexpected storage rejection can leave the durable outcome unknown.
+        if (attached !== undefined) {
+          try {
+            await device.finishPhotoCapture(photo.fileName, attached);
+          } catch {
+            /* Startup reconciles the file against the saved inspections. */
+          }
+        }
       }
       if (attached) {
         if (description === caption) setCaption('');

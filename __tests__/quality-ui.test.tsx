@@ -29,7 +29,7 @@ jest.mock('../src/device/native', () => ({
 const native = device as jest.Mocked<typeof device>;
 let state = createSeed();
 let tree: ReactTestRenderer;
-let failSave = false;
+let failSave: boolean | Error = false;
 const dirty = jest.fn();
 const back = jest.fn();
 function apply(command: Command) {
@@ -85,6 +85,7 @@ beforeEach(async () => {
     state,
     busy: false,
     run: async (command: Command) => {
+      if (failSave instanceof Error) throw failSave;
       if (failSave) return false;
       apply(command);
       tree.update(render());
@@ -129,6 +130,28 @@ test('cancelled camera creates no evidence; captured photo is attached only afte
     uri: photo.uri,
     caption: 'Маркировка образца',
   });
+});
+test('a capture that returns after locking is relinquished without saving', async () => {
+  await tap('inspection-tab-photos');
+  native.capturePhoto.mockResolvedValueOnce(photo);
+  native.beginPhotoAttachment.mockRejectedValueOnce(
+    new Error('Сначала войдите с PIN-кодом инспектора.'),
+  );
+
+  await tap('photo-capture');
+
+  expect(state.revision).toBe(1);
+  expect(native.finishPhotoCapture).toHaveBeenCalledWith(photo.fileName, false);
+});
+test('an unexpected save rejection leaves a capture for durable reconciliation', async () => {
+  await tap('inspection-tab-photos');
+  native.capturePhoto.mockResolvedValueOnce(photo);
+  failSave = new Error('Неизвестен результат сохранения.');
+
+  await tap('photo-capture');
+
+  expect(native.beginPhotoAttachment).toHaveBeenCalledWith(photo.fileName);
+  expect(native.finishPhotoCapture).not.toHaveBeenCalled();
 });
 test('native calendar and scanner populate a draft; failed save preserves inputs and blocks leaving step', async () => {
   native.pickDate.mockResolvedValue('2026-01-10');
