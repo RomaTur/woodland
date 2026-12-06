@@ -1,4 +1,5 @@
-import type { Warehouse } from '../domain/types';
+import { sameLotProduct } from '../domain/lots';
+import type { StockLot, Warehouse } from '../domain/types';
 import { validateInspection } from '../domain/quality/validation';
 import { validateEnvelope } from './commandCodec';
 import {
@@ -124,7 +125,7 @@ export function decodeSnapshot(raw: string): Warehouse {
   applied.forEach(key => text(key, 'applied key'));
   const warehouse = parsed as Warehouse;
   const jobKeys = new Set(warehouse.jobs.map(job => job.key));
-  const lotKeys = new Set(warehouse.stock.map(lot => lot.key));
+  const lotsByKey = new Map(warehouse.stock.map(lot => [lot.key, lot]));
   const appliedKeys = new Set(warehouse.applied);
   const activityByKey = new Map(
     warehouse.activity.map(entry => [entry.key, entry]),
@@ -140,7 +141,7 @@ export function decodeSnapshot(raw: string): Warehouse {
     requireValue(
       item.subjectKind === 'job'
         ? jobKeys.has(item.subjectKey)
-        : lotKeys.has(item.subjectKey),
+        : lotsByKey.has(item.subjectKey),
       'inspection subject reference',
     );
     const creationKey = item.key.slice('inspection-'.length);
@@ -170,10 +171,6 @@ export function decodeSnapshot(raw: string): Warehouse {
   unique(
     warehouse.stock.map(item => item.key),
     'stock',
-  );
-  unique(
-    warehouse.stock.map(item => item.sku),
-    'stock SKU',
   );
   unique(
     warehouse.jobs.map(item => item.key),
@@ -227,9 +224,15 @@ export function decodeSnapshot(raw: string): Warehouse {
     );
   });
   const available = new Map<string, number>();
-  for (const item of warehouse.stock.filter(
-    stockEntry => stockEntry.kind === 'finished',
-  )) {
+  const products = new Map<string, StockLot>();
+  for (const item of warehouse.stock) {
+    const product = products.get(item.sku);
+    requireValue(
+      !product || sameLotProduct(product, item),
+      'stock SKU mismatch',
+    );
+    products.set(item.sku, item);
+    if (item.kind !== 'finished') continue;
     const total = (available.get(item.sku) ?? 0) + item.quantity;
     requireValue(
       Number.isSafeInteger(total),
@@ -253,6 +256,34 @@ export function decodeSnapshot(raw: string): Warehouse {
         reserved.set(line.sku, total);
       }
     }
+  }
+  for (const job of warehouse.jobs) {
+    if (job.dispatchedLots === undefined) continue;
+    requireValue(job.stage === 'dispatched', 'lot debits before dispatch');
+    list(job.dispatchedLots, 'job.dispatchedLots');
+    const remaining = new Map<string, number>();
+    for (const line of job.lines) {
+      const total = (remaining.get(line.sku) ?? 0) + line.picked;
+      integer(total, 'job shipped quantity');
+      remaining.set(line.sku, total);
+    }
+    const seen = new Set<string>();
+    for (const value of job.dispatchedLots) {
+      const debit = record(value, 'job.dispatchedLots entry');
+      text(debit.lotKey, 'job.dispatchedLots lotKey');
+      integer(debit.quantity, 'job.dispatchedLots quantity', 1);
+      requireValue(!seen.has(debit.lotKey), 'duplicate dispatch lot');
+      seen.add(debit.lotKey);
+      const lot = lotsByKey.get(debit.lotKey);
+      requireValue(lot?.kind === 'finished', 'dispatch lot reference');
+      const leftover = (remaining.get(lot.sku) ?? 0) - debit.quantity;
+      requireValue(leftover >= 0, 'dispatch lot exceeds picked quantity');
+      remaining.set(lot.sku, leftover);
+    }
+    requireValue(
+      [...remaining.values()].every(quantity => quantity === 0),
+      'dispatch lots do not cover picked quantity',
+    );
   }
   return warehouse;
 }

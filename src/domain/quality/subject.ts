@@ -1,4 +1,5 @@
 import type { StockLot, Warehouse } from '../types';
+import { allocateFinishedLots, quantitiesBySku } from '../lots';
 import {
   keys,
   record,
@@ -47,12 +48,16 @@ export function getSubject(state: Warehouse, kind: 'job' | 'lot', key: string) {
     location: line.location,
     quantity: line.counted ? line.picked : line.requested,
   }));
-  const lots = Array.from(new Set(lines.map(line => line.sku))).map(sku => {
+  const allocations = allocateFinishedLots(state.stock, quantitiesBySku(lines));
+  const lots = [...allocations].flatMap(([sku, sources]) => {
+    if (sources.length > 0) return sources.map(({ lot }) => ({ ...lot }));
+
+    // Keep the product descriptor for a zero-count line in existing fingerprints.
     const lot = state.stock.find(
       item => item.sku === sku && item.kind === 'finished',
     );
     requireValue(lot, 'Для заказа не найдена партия готовых изделий.');
-    return { ...lot };
+    return [{ ...lot }];
   });
   const quantity = lines.reduce((total, line) => total + line.quantity, 0);
   whole(quantity, 'Количество объекта');

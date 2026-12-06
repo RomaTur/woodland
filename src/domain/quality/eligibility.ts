@@ -1,4 +1,5 @@
 import type { Job, Warehouse } from '../types';
+import type { LotAllocation } from '../lots';
 import { CRITERIA } from './catalogue';
 import { commandDay, dateValid, measurementNames } from './fieldValidation';
 import { parseSubjectFingerprint, subjectFingerprint } from './subject';
@@ -97,20 +98,46 @@ export function inspectionIssues(inspection: Inspection): string[] {
   ];
 }
 
+function latestSignedDecision(
+  state: Warehouse,
+  kind: Inspection['subjectKind'],
+  key: string,
+): Inspection | undefined {
+  for (let index = state.inspections.length - 1; index >= 0; index--) {
+    const item = state.inspections[index];
+    if (
+      item.subjectKind === kind &&
+      item.subjectKey === key &&
+      item.status !== 'draft'
+    ) {
+      return item;
+    }
+  }
+}
+
 export function latestRelease(
   state: Warehouse,
   job: Job,
 ): Inspection | undefined {
-  const latest = [...state.inspections]
-    .reverse()
-    .find(
-      item =>
-        item.subjectKind === 'job' &&
-        item.subjectKey === job.key &&
-        item.status !== 'draft',
-    );
+  const latest = latestSignedDecision(state, 'job', job.key);
   return latest?.status === 'released' &&
     latest.subjectFingerprint === subjectFingerprint(state, 'job', job.key)
     ? latest
     : undefined;
+}
+
+export function dispatchQualityIssue(
+  state: Warehouse,
+  job: Job,
+  allocations: readonly LotAllocation[],
+): string | undefined {
+  if (!latestRelease(state, job)) {
+    return 'Для отгрузки требуется действующее заключение контроля качества.';
+  }
+  const held = allocations.find(
+    ({ lot }) => latestSignedDecision(state, 'lot', lot.key)?.status === 'hold',
+  );
+  if (held) {
+    return `Отгрузка приостановлена: партия ${held.lot.key} (${held.lot.location}) задержана контролем качества. Нужен подписанный допуск по партии.`;
+  }
 }

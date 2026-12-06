@@ -6,9 +6,11 @@ import { palette, styles } from '../../../shared/ui';
 export function SummaryLine({
   line,
   actual = false,
+  hideLocation = false,
 }: {
   line: PickLine;
   actual?: boolean;
+  hideLocation?: boolean;
 }) {
   return (
     <View style={{ gap: 6, paddingVertical: 8 }}>
@@ -16,7 +18,8 @@ export function SummaryLine({
         <View style={{ flex: 1, gap: 5 }}>
           <Text style={styles.text}>{line.label}</Text>
           <Text style={styles.muted}>
-            {line.sku} · {line.location}
+            {line.sku}
+            {hideLocation ? '' : ` · ${line.location}`}
           </Text>
         </View>
         <Text style={styles.heading}>

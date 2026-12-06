@@ -133,3 +133,24 @@ test('locks both drafts until confirmation is durably saved', async () => {
   expect(state.jobs[0].lines[0].picked).toBe(1);
   expect(button('picking-finish').props.disabled).toBe(false);
 });
+
+test('lists the lots and cells for a product stocked in several locations', async () => {
+  const original = state.stock.find(lot => lot.key === 'lot-tabletop-oak')!;
+  apply({
+    type: 'receive',
+    lot: { ...original, location: 'Г-04', quantity: 4 },
+  });
+  const added = state.stock.at(-1)!;
+  await act(async () => tree.update(<Jobs />));
+
+  expect(
+    tree.root.findAll(
+      node => node.props.children === 'lot-tabletop-oak · Г-01 · 12 шт.',
+    ),
+  ).not.toHaveLength(0);
+  expect(
+    tree.root.findAll(
+      node => node.props.children === `${added.key} · Г-04 · 4 шт.`,
+    ),
+  ).not.toHaveLength(0);
+});
