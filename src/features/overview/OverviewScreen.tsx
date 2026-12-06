@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { useWarehouse } from '../../app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../../state/warehouse/useWarehouse';
 import { Button, Heading, Tag, palette, styles } from '../../shared/ui';
 import { stageLabel } from '../../domain/stageLabel';
 export function Overview({ go }: { go: (section: 'jobs' | 'stock') => void }) {

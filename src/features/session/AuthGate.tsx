@@ -1,98 +1,46 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext } from 'react';
 import {
   ActivityIndicator,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
-import { device } from '../../device/native';
-import { InspectorIdentity } from '../../device/types';
 import { Button, Field, Notice, palette, styles } from '../../shared/ui';
 import { Icon } from '../../shared/ui/Icon';
-const Context = createContext<{
+import { auth } from './AuthGate.styles';
+import { useInspectorSession } from './useInspectorSession';
+
+interface InspectorSession {
   name: string;
   lock: () => Promise<void>;
-} | null>(null);
+}
+const Context = createContext<InspectorSession | null>(null);
 export function useInspector() {
   const context = useContext(Context);
   if (!context) throw new Error('Inspector session missing');
   return context;
 }
 export function AuthGate({ children }: { children: React.ReactNode }) {
-  const [known, setKnown] = useState<InspectorIdentity | null>(null);
-  const [session, setSession] = useState<InspectorIdentity | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [name, setName] = useState('');
-  const [pin, setPin] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    device
-      .getIdentity()
-      .then(value => {
-        if (active) {
-          setKnown(value);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setError(
-            'Не удалось прочитать локальный профиль. Перезапустите приложение.',
-          );
-          setLoading(false);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-  async function submit() {
-    if (busy) return;
-    if (!/^\d{6}$/.test(pin)) {
-      setError('Введите PIN из шести цифр.');
-      return;
-    }
-    if (
-      !known &&
-      (name.trim().length < 2 || name.trim().length > 80 || pin !== confirm)
-    ) {
-      setError('Укажите имя (2–80 символов) и повторите PIN.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    try {
-      const identity = known
-        ? await device.unlock(pin)
-        : await device.createIdentity(name.trim(), pin);
-      setKnown(identity);
-      setSession(identity);
-      setPin('');
-      setConfirm('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Не удалось открыть профиль');
-      setPin('');
-      setConfirm('');
-    } finally {
-      setBusy(false);
-    }
-  }
+  const {
+    known,
+    session,
+    loading,
+    name,
+    setName,
+    pin,
+    setPin,
+    confirm,
+    setConfirm,
+    busy,
+    error,
+    submit,
+    lock,
+  } = useInspectorSession();
   if (loading)
     return (
-      <View
-        style={{
-          flex: 1,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: palette.paper,
-        }}
-      >
+      <View style={auth.loading}>
         <ActivityIndicator color={palette.leaf} />
       </View>
     );
@@ -101,12 +49,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       <Context.Provider
         value={{
           name: session.name,
-          lock: async () => {
-            await device.lock();
-            setSession(null);
-            setPin('');
-            setConfirm('');
-          },
+          lock,
         }}
       >
         {children}
@@ -116,12 +59,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     <ScrollView
       testID="auth-scroll"
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{
-        flexGrow: 1,
-        justifyContent: 'center',
-        padding: 24,
-        backgroundColor: palette.white,
-      }}
+      contentContainerStyle={auth.scrollContent}
     >
       <View style={auth.form}>
         <Text style={auth.wordmark}>Woodland</Text>
@@ -140,7 +78,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
           />
         )}
         <View style={auth.pinFields}>
-          <View style={{ flex: 1, gap: 6 }}>
+          <View style={auth.pinField}>
             <Text style={styles.label}>PIN · 6 цифр</Text>
             <TextInput
               style={[styles.input, known && auth.unlockPin]}
@@ -156,7 +94,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             />
           </View>
           {!known && (
-            <View style={{ flex: 1, gap: 6 }}>
+            <View style={auth.pinField}>
               <Text style={styles.label}>Повторите PIN</Text>
               <TextInput
                 style={styles.input}
@@ -235,41 +173,3 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     </ScrollView>
   );
 }
-
-const auth = StyleSheet.create({
-  form: { width: '100%', maxWidth: 368, alignSelf: 'center', gap: 12 },
-  wordmark: {
-    color: palette.accent,
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  center: { textAlign: 'center' },
-  pinFields: { flexDirection: 'row', gap: 12 },
-  unlockPin: { textAlign: 'center', letterSpacing: 7 },
-  keypad: {
-    width: 168,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginVertical: 4,
-  },
-  key: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: palette.paper,
-    borderRadius: 24,
-  },
-  keySpace: { width: 48, height: 48 },
-  pressedKey: { backgroundColor: palette.tint },
-  keyNumber: {
-    color: palette.ink,
-    fontSize: 21,
-    fontVariant: ['tabular-nums'],
-  },
-});

@@ -1,3 +1,4 @@
+import type { InspectionEditorProps } from './inspection.types';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -7,7 +8,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import type { Inspection } from '../../../quality/types';
+import type { ChecklistSection } from '../../../domain/quality/catalogue';
 import { Notice, styles } from '../../../shared/ui';
 import { CriterionModal } from '../components/CriterionModal';
 import { ChecksStage } from './ChecksStage';
@@ -26,15 +27,11 @@ export function InspectionEditor({
   inspection: item,
   onBack,
   onDirty,
-}: {
-  inspection: Inspection;
-  onBack: () => void;
-  onDirty: (value: boolean) => void;
-}) {
+}: InspectionEditorProps) {
   const editor = useInspectionEditor({ inspection: item, onBack, onDirty });
   const { width, height } = useWindowDimensions();
   const wide = width >= 800 && width > height;
-  const [checkSection, setCheckSection] = useState('trace');
+  const [checkSection, setCheckSection] = useState<ChecklistSection>('trace');
   const [profileDetails, setProfileDetails] = useState(false);
   const [reportDetails, setReportDetails] = useState(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);

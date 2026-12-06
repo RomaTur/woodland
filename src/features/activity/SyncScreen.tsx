@@ -1,15 +1,22 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useWarehouse } from '../../app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../../state/warehouse/useWarehouse';
 import { Button, Heading, Tag, palette, styles } from '../../shared/ui';
-import { simulator } from '../../app/warehouse/runtime';
+import type { SimulatorMode } from '../../data/simulator';
 
-export function Sync() {
+interface SyncScreenProps {
+  modeControl: {
+    mode: SimulatorMode;
+    setMode(mode: SimulatorMode): void;
+  };
+}
+
+export function Sync({ modeControl }: SyncScreenProps) {
   const { state, busy, sync } = useWarehouse();
-  const [mode, setMode] = useState(simulator.mode);
+  const [mode, setMode] = useState(modeControl.mode);
   const [finished, setFinished] = useState(false);
   const choose = (value: typeof mode) => {
-    simulator.setMode(value);
+    modeControl.setMode(value);
     setMode(value);
     setFinished(false);
   };

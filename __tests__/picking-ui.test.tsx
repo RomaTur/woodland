@@ -1,12 +1,12 @@
 import React from 'react';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
-import { useWarehouse } from '../src/app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../src/state/warehouse/useWarehouse';
 import { Jobs } from '../src/features/dispatch/DispatchScreen';
 import { execute } from '../src/domain/engine';
 import { createSeed } from '../src/domain/seed';
 import type { Command } from '../src/domain/types';
 
-jest.mock('../src/app/warehouse/WarehouseProvider', () => ({
+jest.mock('../src/state/warehouse/useWarehouse', () => ({
   useWarehouse: jest.fn(),
 }));
 

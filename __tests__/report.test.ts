@@ -1,8 +1,8 @@
-import {assertReportFits, reportText, toNativeReport} from '../src/quality/report';
-import type {Inspection} from '../src/quality/types';
+import {assertReportFits, reportText, toNativeReport} from '../src/domain/quality/report';
+import type {Inspection} from '../src/domain/quality/types';
 import {execute} from '../src/domain/engine';
 import {createSeed} from '../src/domain/seed';
-import {decodeSnapshot} from '../src/data/validation';
+import {decodeSnapshot} from '../src/data/snapshotCodec';
 import type {Command} from '../src/domain/types';
 
 function storedSignedInspection() {

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useWarehouse } from '../../app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../../state/warehouse/useWarehouse';
 import { stageLabel } from '../../domain/stageLabel';
 import { Button, Heading, Tag, palette, styles } from '../../shared/ui';
 import { JobDetail } from './components/JobDetail';

@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { CRITERIA } from '../../../quality/catalogue';
-import type { Inspection } from '../../../quality/types';
+import { CRITERIA } from '../../../domain/quality/catalogue';
+import type { Inspection } from '../../../domain/quality/types';
 import { palette, styles } from '../../../shared/ui';
 import { ui } from './styles';
 

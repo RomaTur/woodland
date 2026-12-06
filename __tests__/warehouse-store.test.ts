@@ -1,11 +1,14 @@
 import {
-  connectWarehouse,
-  createWarehouseStore,
   executeCommand,
   loadWarehouse,
   syncWarehouse,
-  type WarehouseRuntime,
-} from '../src/app/warehouse/store';
+} from '../src/state/warehouse/actions';
+import type { WarehouseRuntime } from '../src/state/warehouse/runtime.types';
+import {
+  connectWarehouse,
+  createWarehouseStore,
+} from '../src/state/warehouse/store';
+
 import { createSeed } from '../src/domain/seed';
 
 test('screens receive saved snapshots and stay busy until all outstanding operations settle', async () => {
@@ -46,4 +49,28 @@ test('screens receive saved snapshots and stay busy until all outstanding operat
   expect(store.getState().warehouse.pendingOperations).toBe(0);
   disconnect();
   expect(unsubscribe).toHaveBeenCalledTimes(1);
+});
+
+test('a failed write keeps the persisted snapshot and releases the busy state', async () => {
+  const seed = createSeed();
+  const runtime: WarehouseRuntime = {
+    load: async () => seed,
+    getSnapshot: () => seed,
+    subscribe: () => () => {},
+    execute: async () => {
+      throw new Error('Запись недоступна');
+    },
+    sync: async () => {},
+  };
+  const store = createWarehouseStore(runtime);
+  await store.dispatch(loadWarehouse());
+
+  const result = await store.dispatch(
+    executeCommand({ type: 'begin', jobKey: seed.jobs[0].key }),
+  );
+
+  expect(executeCommand.rejected.match(result)).toBe(true);
+  expect(store.getState().warehouse.snapshot).toBe(seed);
+  expect(store.getState().warehouse.pendingOperations).toBe(0);
+  expect(store.getState().warehouse.error).toBe('Запись недоступна');
 });

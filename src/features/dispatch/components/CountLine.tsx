@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useWarehouse } from '../../../app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../../../state/warehouse/useWarehouse';
 import type { Job, PickLine } from '../../../domain/types';
 import { Button, Field, Tag, styles } from '../../../shared/ui';
 

@@ -1,3 +1,4 @@
+import type { InspectionStepsProps } from './inspection.types';
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -18,13 +19,7 @@ export function InspectionSteps({
   wide,
   locked,
   onChange,
-}: {
-  active: Step;
-  completed: Record<Step, boolean>;
-  wide: boolean;
-  locked: boolean;
-  onChange: (step: Step) => void;
-}) {
+}: InspectionStepsProps) {
   return (
     <View testID="inspection-steps" style={wide ? ui.verticalSteps : ui.steps}>
       {stages.map(([key, label], index) => (

@@ -1,4 +1,7 @@
-import type { Inspection, InspectionFields } from '../../../quality/types';
+import type {
+  Inspection,
+  InspectionFields,
+} from '../../../domain/quality/types';
 
 export type Draft = {
   quantity: string;

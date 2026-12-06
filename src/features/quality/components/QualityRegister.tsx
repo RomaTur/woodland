@@ -2,15 +2,15 @@ import React from 'react';
 import {
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from 'react-native';
-import type { Inspection } from '../../../quality/types';
+import type { Inspection } from '../../../domain/quality/types';
 import { Button, Field, Tag, palette, styles } from '../../../shared/ui';
 import { Icon } from '../../../shared/ui/Icon';
-import type { RegisterRow, SubjectKind } from '../register';
+import { list } from './QualityRegister.styles';
+import type { QualityRegisterProps } from './QualityRegister.types';
 
 export function QualityRegister({
   kind,
@@ -24,19 +24,7 @@ export function QualityRegister({
   onDocument,
   onReport,
   onMore,
-}: {
-  kind: SubjectKind;
-  history: boolean;
-  query: string;
-  rows: RegisterRow[];
-  total: number;
-  busy: boolean;
-  onTabChange: (tab: SubjectKind | 'history') => void;
-  onQueryChange: (value: string) => void;
-  onDocument: (key: string) => void;
-  onReport: (key: string) => void;
-  onMore: () => void;
-}) {
+}: QualityRegisterProps) {
   const wide = useWindowDimensions().width >= 840;
   return (
     <View style={list.screen}>
@@ -221,88 +209,3 @@ function statusName(item: Inspection) {
     ? 'Допуск'
     : 'Задержка';
 }
-
-const list = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.paper },
-  toolbar: {
-    paddingHorizontal: 24,
-    paddingVertical: 16,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 16,
-    backgroundColor: palette.white,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.line,
-  },
-  partitions: {
-    flexDirection: 'row',
-    backgroundColor: palette.paper,
-    borderRadius: 6,
-    gap: 2,
-    padding: 3,
-  },
-  partition: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    minHeight: 48,
-    justifyContent: 'center',
-    borderRadius: 4,
-  },
-  activePartition: { backgroundColor: palette.tint },
-  partitionText: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '600',
-    color: palette.ink,
-  },
-  activeText: { color: palette.accent },
-  search: { flex: 1, minWidth: 260 },
-  searchCompact: { flexBasis: '100%', minWidth: 0 },
-  content: { paddingHorizontal: 24, paddingBottom: 24 },
-  listTitle: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    gap: 12,
-    paddingTop: 22,
-    paddingBottom: 12,
-  },
-  grid: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 16,
-    paddingHorizontal: 16,
-  },
-  tableHeader: { paddingVertical: 10, backgroundColor: palette.paper },
-  row: {
-    backgroundColor: palette.white,
-    marginBottom: 8,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  record: { minHeight: 70, paddingVertical: 12 },
-  recordCompact: { flexWrap: 'wrap', gap: 8 },
-  recordPressed: { backgroundColor: palette.tint },
-  recordNumber: {
-    fontSize: 16,
-    lineHeight: 22,
-    fontWeight: '700',
-    color: palette.ink,
-  },
-  recordText: { fontSize: 15, lineHeight: 21, color: palette.ink },
-  reference: { flex: 1.1, minWidth: 0 },
-  status: { flex: 1.15, minWidth: 0 },
-  description: { flex: 3.6, minWidth: 0, gap: 2 },
-  descriptionCompact: { flexBasis: '100%', flexGrow: 1 },
-  quantity: { width: 58, textAlign: 'right' },
-  rowEnd: { width: 22, alignItems: 'center' },
-  reportLink: {
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    borderTopWidth: 1,
-    borderTopColor: palette.line,
-  },
-  empty: { paddingVertical: 24, gap: 8 },
-});

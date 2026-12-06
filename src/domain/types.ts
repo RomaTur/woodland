@@ -1,4 +1,4 @@
-import type { Inspection, QualityCommand } from '../quality/types';
+import type { Inspection, QualityCommand } from './quality/types';
 
 export type Stage = 'queued' | 'picking' | 'packing' | 'ready' | 'dispatched';
 export type PickLine = {

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { useWarehouse } from '../../app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../../state/warehouse/useWarehouse';
 import { Heading, styles } from '../../shared/ui';
 
 export function History() {

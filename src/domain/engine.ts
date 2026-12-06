@@ -6,7 +6,8 @@ import type {
   StockLot,
   Warehouse,
 } from './types';
-import { latestRelease, transitionQuality } from '../quality/engine';
+import { latestRelease } from './quality/eligibility';
+import { transitionQuality } from './quality/engine';
 
 function text(value: string, name: string): string {
   if (typeof value !== 'string' || !value.trim()) {

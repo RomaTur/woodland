@@ -1,5 +1,5 @@
 import type { Warehouse } from '../../domain/types';
-import type { Inspection } from '../../quality/types';
+import type { Inspection } from '../../domain/quality/types';
 
 export type SubjectKind = Inspection['subjectKind'];
 

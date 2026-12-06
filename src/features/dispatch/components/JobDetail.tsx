@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
-import { useWarehouse } from '../../../app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../../../state/warehouse/useWarehouse';
 import { stageLabel } from '../../../domain/stageLabel';
 import type { Job } from '../../../domain/types';
-import { latestRelease } from '../../../quality/engine';
+import { latestRelease } from '../../../domain/quality/eligibility';
 import {
   Button,
   Field,

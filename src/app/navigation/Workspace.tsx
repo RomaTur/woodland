@@ -13,10 +13,11 @@ import { Quality } from '../../features/quality/QualityScreen';
 import { useInspector } from '../../features/session/AuthGate';
 import { Stock } from '../../features/stock/StockScreen';
 import { Notice, palette } from '../../shared/ui';
-import { useWarehouse } from '../warehouse/WarehouseProvider';
+import { useWarehouse } from '../../state/warehouse/useWarehouse';
 import { sections, type SectionName, type WorkspaceRoutes } from './routes';
 import { WorkspaceBar } from './WorkspaceBar';
 import { WorkspaceMenu } from './WorkspaceMenu';
+import { simulator } from '../warehouseRuntime';
 
 const Stack = createNativeStackNavigator<WorkspaceRoutes>();
 const names = Object.keys(sections) as SectionName[];
@@ -122,7 +123,7 @@ function WorkspaceScreen({
     ) : page === 'history' ? (
       <History />
     ) : page === 'sync' ? (
-      <Sync />
+      <Sync modeControl={simulator} />
     ) : (
       <Overview go={selectSection} />
     );
