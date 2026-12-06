@@ -17,6 +17,7 @@ jest.mock('../src/state/warehouse/useWarehouse', () => ({ useWarehouse: jest.fn(
 jest.mock('../src/device/native', () => ({
   device: {
     capturePhoto: jest.fn(),
+    finishPhotoCapture: jest.fn(),
     pickDate: jest.fn(),
     createPdf: jest.fn(),
     shareReport: jest.fn(),
@@ -102,15 +103,24 @@ test('cancelled camera creates no evidence; captured photo is attached only afte
   native.capturePhoto.mockResolvedValueOnce(null);
   await tap('photo-capture');
   expect(state.inspections[0].photos).toHaveLength(0);
+  expect(native.finishPhotoCapture).not.toHaveBeenCalled();
   native.capturePhoto.mockResolvedValue(photo);
   failSave = true;
   await tap('photo-capture');
   expect(state.inspections[0].photos).toHaveLength(0);
+  expect(native.finishPhotoCapture).toHaveBeenLastCalledWith(
+    photo.fileName,
+    false,
+  );
   failSave = false;
   await act(async () =>
     input('photo-caption').props.onChangeText('Маркировка образца'),
   );
   await tap('photo-capture');
+  expect(native.finishPhotoCapture).toHaveBeenLastCalledWith(
+    photo.fileName,
+    true,
+  );
   expect(state.inspections[0].photos[0]).toMatchObject({
     fileName: photo.fileName,
     uri: photo.uri,

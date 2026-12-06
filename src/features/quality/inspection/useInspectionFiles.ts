@@ -25,20 +25,24 @@ export function useInspectionFiles({
         setMessage('Съёмка отменена.');
         return;
       }
-      if (
-        await patchInspection({
-          photos: [
-            ...item.photos,
-            {
-              fileName: photo.fileName,
-              uri: photo.uri,
-              category: target,
-              caption: description.trim(),
-              capturedAt: new Date().toISOString(),
-            },
-          ],
-        })
-      ) {
+      const attached = await patchInspection({
+        photos: [
+          ...item.photos,
+          {
+            fileName: photo.fileName,
+            uri: photo.uri,
+            category: target,
+            caption: description.trim(),
+            capturedAt: new Date().toISOString(),
+          },
+        ],
+      });
+      try {
+        await device.finishPhotoCapture(photo.fileName, attached);
+      } catch {
+        /* Startup reconciles the file against the saved inspections. */
+      }
+      if (attached) {
         if (description === caption) setCaption('');
         setMessage('Фотография добавлена.');
       }

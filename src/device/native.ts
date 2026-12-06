@@ -15,6 +15,10 @@ export const device: WoodlandDevicePort = {
   unlock: async pin => native().unlock(pin),
   lock: async () => native().lock(),
   capturePhoto: async () => native().capturePhoto(),
+  finishPhotoCapture: async (fileName, attached) =>
+    native().finishPhotoCapture(fileName, attached),
+  reconcilePhotos: async retained => native().reconcilePhotos(retained),
+  deletePhotos: async fileNames => native().deletePhotos(fileNames),
   pickDate: async initial => native().pickDate(initial),
   createPdf: async input => native().createPdf(input),
   openReport: async fileName => native().openReport(fileName),

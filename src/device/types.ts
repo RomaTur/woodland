@@ -7,6 +7,9 @@ export interface WoodlandDevicePort {
  unlock(pin:string):Promise<InspectorIdentity>;
  lock():Promise<void>;
  capturePhoto():Promise<PhotoAsset|null>;
+ finishPhotoCapture(fileName:string,attached:boolean):Promise<void>;
+ reconcilePhotos(retained:string[]):Promise<void>;
+ deletePhotos(fileNames:string[]):Promise<void>;
  pickDate(initial:string):Promise<string|null>;
  createPdf(input:string):Promise<PdfAsset>;
  openReport(fileName:string):Promise<void>;
