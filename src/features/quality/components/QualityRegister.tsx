@@ -13,6 +13,7 @@ import { Icon } from '../../../shared/ui/Icon';
 import type { RegisterRow } from '../register';
 import { list } from './QualityRegister.styles';
 import type { QualityRegisterProps } from './QualityRegister.types';
+import { RegisterScanner } from './RegisterScanner';
 
 export function QualityRegister({
   kind,
@@ -21,6 +22,7 @@ export function QualityRegister({
   rows,
   total,
   busy,
+  scanner,
   onTabChange,
   onQueryChange,
   onDocument,
@@ -172,6 +174,13 @@ export function QualityRegister({
             onChangeText={onQueryChange}
           />
         </View>
+        {scanner && (
+          <RegisterScanner
+            actions={scanner}
+            disabled={busy}
+            expectedKind={history ? undefined : kind}
+          />
+        )}
       </View>
       <FlatList
         testID="workspace-scroll"
