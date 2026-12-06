@@ -18,16 +18,12 @@ import type {
   RegisterScanResult,
 } from '../registerScan';
 
-type OtherDocument = {
-  type: 'other';
-  code: string;
-  subject: RegisterScanMatch;
-};
-
 type Feedback =
   | Exclude<RegisterScanResult, { type: 'found' }>
-  | OtherDocument
+  | { type: 'other'; subject: RegisterScanMatch }
   | { type: 'invalid' | 'changed' };
+
+type ScanAttempt = { code: string; feedback: Feedback };
 
 interface RegisterScannerProps {
   expectedKind?: SubjectKind;
@@ -42,12 +38,13 @@ export function RegisterScanner({
 }: RegisterScannerProps) {
   const [visible, setVisible] = useState(false);
   const [input, setInput] = useState('');
-  const [feedback, setFeedback] = useState<Feedback>();
+  const [attempt, setAttempt] = useState<ScanAttempt>();
+  const feedback = attempt?.feedback;
 
   const close = () => {
     Keyboard.dismiss();
     setInput('');
-    setFeedback(undefined);
+    setAttempt(undefined);
     setVisible(false);
   };
   const open = (subject: RegisterScanMatch) => {
@@ -60,25 +57,37 @@ export function RegisterScanner({
     const code = readFrame(value);
     const result = code ? actions.lookup(code) : ({ type: 'invalid' } as const);
     if (result.type !== 'found') {
-      setFeedback(result);
+      setAttempt({ code, feedback: result });
     } else if (expectedKind && result.subject.kind !== expectedKind) {
-      setFeedback({ type: 'other', code, subject: result.subject });
+      setAttempt({
+        code,
+        feedback: { type: 'other', subject: result.subject },
+      });
     } else {
       open(result.subject);
     }
   };
-  const confirm = ({ code, subject }: OtherDocument) => {
-    if (disabled) return;
+  const confirm = (subject: RegisterScanMatch) => {
+    if (disabled || !attempt) return;
+    const { code } = attempt;
     const result = actions.lookup(code);
-    if (result.type !== 'found') {
-      setFeedback(result);
-    } else if (
-      result.subject.kind !== subject.kind ||
-      result.subject.key !== subject.key
-    ) {
-      setFeedback({ type: 'changed' });
-    } else {
+    const matches = (item: RegisterScanMatch) =>
+      item.kind === subject.kind && item.key === subject.key;
+    const canOpen =
+      result.type === 'found'
+        ? matches(result.subject)
+        : result.type === 'ambiguous' &&
+          attempt.feedback.type === 'ambiguous' &&
+          result.candidates.some(
+            item => item.available && matches(item.subject),
+          );
+    if (canOpen) {
       open(subject);
+    } else {
+      setAttempt({
+        code,
+        feedback: result.type === 'found' ? { type: 'changed' } : result,
+      });
     }
   };
 
@@ -120,7 +129,7 @@ export function RegisterScanner({
                     if (/[\r\n]$/.test(value)) submit(value);
                     else {
                       setInput(value);
-                      setFeedback(undefined);
+                      setAttempt(undefined);
                     }
                   }}
                   onSubmitEditing={event => submit(event.nativeEvent.text)}
@@ -137,6 +146,25 @@ export function RegisterScanner({
                     {feedbackMessage(feedback)}
                   </Text>
                 )}
+                {feedback?.type === 'ambiguous' && (
+                  <View style={layout.candidates}>
+                    {feedback.candidates.map(
+                      ({ subject, available, label }) => (
+                        <Button
+                          key={`${subject.kind}-${subject.key}`}
+                          testID={`quality-scan-candidate-${subject.kind}-${subject.key}`}
+                          secondary
+                          disabled={disabled || !available}
+                          onPress={() => confirm(subject)}
+                        >
+                          {available
+                            ? label
+                            : `${label}\nНедоступно для осмотра`}
+                        </Button>
+                      ),
+                    )}
+                  </View>
+                )}
                 <View style={layout.actions}>
                   <Button secondary testID="quality-scan-close" onPress={close}>
                     Закрыть
@@ -145,7 +173,7 @@ export function RegisterScanner({
                     <Button
                       testID="quality-scan-open-match"
                       disabled={disabled}
-                      onPress={() => confirm(feedback)}
+                      onPress={() => confirm(feedback.subject)}
                     >
                       {feedback.subject.kind === 'lot'
                         ? 'Открыть партию'
@@ -194,7 +222,7 @@ function feedbackMessage(feedback: Feedback): string {
         ? 'Партия найдена, но в ней нет остатка для осмотра.'
         : 'Заказ уже отгружен. Сохранённые осмотры доступны в истории.';
     case 'ambiguous':
-      return 'Код подходит к нескольким документам. Считайте код с бирки партии или найдите документ в журнале.';
+      return 'Код подходит к нескольким документам. Сверьте данные и выберите нужный документ.';
     case 'unknown':
       return 'Документ с таким кодом не найден. Проверьте код и повторите поиск.';
     case 'invalid':
@@ -220,6 +248,7 @@ const layout = StyleSheet.create({
     borderRadius: 8,
   },
   content: { padding: 24, gap: 12 },
+  candidates: { gap: 8 },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

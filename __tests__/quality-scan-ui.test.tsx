@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { execute } from '../src/domain/engine';
 import { createSeed } from '../src/domain/seed';
 import type { Warehouse } from '../src/domain/types';
 import { Quality } from '../src/features/quality/QualityScreen';
@@ -163,6 +164,35 @@ test('an ambiguous SKU waits for an exact lot code instead of opening the first 
   expect(run).not.toHaveBeenCalled();
 });
 
+test.each(['lot-oak-raw', 'lot-scan-receipt'])(
+  'a received SKU colliding with another lot key lets the operator select %s',
+  async key => {
+    await render(receive('lot-oak-raw'));
+    await tap('quality-lots');
+    await tap('quality-scan-open');
+    await scan('LOT-OAK-RAW\n');
+
+    expect(feedback()).toMatch(/нескольк/i);
+    expect(tree.root.findAllByType(DocumentCard)).toHaveLength(0);
+    await tap(`quality-scan-candidate-lot-${key}`);
+
+    expect(tree.root.findByType(DocumentCard).props.lot.key).toBe(key);
+    expect(run).not.toHaveBeenCalled();
+  },
+);
+
+test('one lot matching both its key and SKU opens directly', async () => {
+  await render(receive('lot-scan-receipt'));
+  await tap('quality-lots');
+  await tap('quality-scan-open');
+  await scan('LOT-SCAN-RECEIPT\n');
+
+  expect(tree.root.findByType(DocumentCard).props.lot.key).toBe(
+    'lot-scan-receipt',
+  );
+  expect(run).not.toHaveBeenCalled();
+});
+
 test('a malformed scanner frame gives feedback without opening a document', async () => {
   await render();
   await tap('quality-scan-open');
@@ -172,3 +202,26 @@ test('a malformed scanner frame gives feedback without opening a document', asyn
   expect(tree.root.findAllByType(DocumentCard)).toHaveLength(0);
   expect(run).not.toHaveBeenCalled();
 });
+
+function receive(sku: string) {
+  return execute(
+    createSeed(),
+    {
+      type: 'receive',
+      lot: {
+        sku,
+        label: 'Берёзовая доска',
+        kind: 'raw',
+        species: 'Берёза',
+        size: '25 × 150 × 2000 мм',
+        location: 'С-09',
+        quantity: 8,
+      },
+    },
+    {
+      key: 'scan-receipt',
+      at: '2026-11-16T09:00:00.000Z',
+      expectedRevision: 0,
+    },
+  );
+}

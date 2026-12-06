@@ -3,11 +3,17 @@ import type { SubjectKind } from './register';
 
 export type RegisterScanMatch = { kind: SubjectKind; key: string };
 
+type RegisterScanCandidate = {
+  subject: RegisterScanMatch;
+  label: string;
+  available: boolean;
+};
+
 export type RegisterScanResult =
   | { type: 'found'; subject: RegisterScanMatch }
   | { type: 'unavailable'; kind: SubjectKind }
   | { type: 'unknown' }
-  | { type: 'ambiguous' };
+  | { type: 'ambiguous'; candidates: RegisterScanCandidate[] };
 
 export interface RegisterScanActions {
   lookup: (code: string) => RegisterScanResult;
@@ -20,26 +26,28 @@ export function lookupRegisterScan(
 ): RegisterScanResult {
   const query = code.toLowerCase();
   const matches = (value: string) => value.toLowerCase() === query;
-  const orders = jobs.filter(job => matches(job.reference));
-  const lotKeys = stock.filter(lot => matches(lot.key));
-  const lots = lotKeys.length ? lotKeys : stock.filter(lot => matches(lot.sku));
-  const count = orders.length + lots.length;
+  const orders = jobs
+    .filter(job => matches(job.reference))
+    .map<RegisterScanCandidate>(job => ({
+      subject: { kind: 'job', key: job.key },
+      label: `Заказ ${job.reference}\n${job.recipient}`,
+      available: job.stage !== 'dispatched',
+    }));
+  const lots = stock
+    .filter(lot => matches(lot.key) || matches(lot.sku))
+    .map<RegisterScanCandidate>(lot => ({
+      subject: { kind: 'lot', key: lot.key },
+      label: `${lot.label} · ${lot.location}\nКод ${lot.key} · Артикул ${lot.sku}`,
+      available: lot.quantity > 0,
+    }));
+  const candidates = [...orders, ...lots];
 
-  if (count > 1) return { type: 'ambiguous' };
+  if (candidates.length > 1) return { type: 'ambiguous', candidates };
 
-  const [order] = orders;
-  if (order) {
-    return order.stage === 'dispatched'
-      ? { type: 'unavailable', kind: 'job' }
-      : { type: 'found', subject: { kind: 'job', key: order.key } };
-  }
+  const [match] = candidates;
+  if (!match) return { type: 'unknown' };
 
-  const [lot] = lots;
-  if (lot) {
-    return lot.quantity > 0
-      ? { type: 'found', subject: { kind: 'lot', key: lot.key } }
-      : { type: 'unavailable', kind: 'lot' };
-  }
-
-  return { type: 'unknown' };
+  return match.available
+    ? { type: 'found', subject: match.subject }
+    : { type: 'unavailable', kind: match.subject.kind };
 }
