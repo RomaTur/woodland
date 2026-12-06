@@ -1,9 +1,20 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+
+type InspectionFeedback = {
+  kind: 'message' | 'saving' | 'saved';
+  text: string;
+};
 
 export function useInspectionOperation(busy: boolean) {
   const [operation, setOperation] = useState(false);
   const operationRef = useRef(false);
-  const [message, setMessage] = useState('');
+  const [feedback, setFeedback] = useState<InspectionFeedback>({
+    kind: 'message',
+    text: '',
+  });
+  const setMessage = useCallback((text: string) => {
+    setFeedback({ kind: 'message', text });
+  }, []);
   async function perform(action: () => Promise<void>) {
     if (busy || operationRef.current) return;
     operationRef.current = true;
@@ -25,7 +36,8 @@ export function useInspectionOperation(busy: boolean) {
   return {
     locked: busy || operation,
     operationRef,
-    message,
+    feedback,
+    setFeedback,
     setMessage,
     perform,
   };

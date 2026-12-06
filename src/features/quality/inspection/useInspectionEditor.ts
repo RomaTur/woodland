@@ -37,7 +37,7 @@ export function useInspectionEditor({
   const [modal, setModal] = useState<CriterionId | null>(null);
   const [proposedVerdict, setProposedVerdict] = useState<'fail' | undefined>();
   const [scan, setScan] = useState('');
-  const { locked, operationRef, message, setMessage, perform } =
+  const { locked, operationRef, feedback, setFeedback, setMessage, perform } =
     useInspectionOperation(busy);
   const editable = item.status === 'draft';
   const stale =
@@ -125,10 +125,11 @@ export function useInspectionEditor({
   const save = () =>
     perform(async () => {
       const patch = draftPatch(draft);
+      setFeedback({ kind: 'saving', text: 'Сохраняем данные…' });
       if (await patchInspection(patch)) {
         setDraft(toDraft({ ...item, ...patch }));
-        setMessage('Данные сохранены на планшете.');
-      }
+        setFeedback({ kind: 'saved', text: 'Данные сохранены на планшете.' });
+      } else setMessage('');
     });
   const changeStep = (value: Step) => {
     if (locked || operationRef.current) return;
@@ -216,7 +217,7 @@ export function useInspectionEditor({
     completeStages,
     material,
     quantity: subjectQuantity(state, item.subjectKind, item.subjectKey),
-    message,
+    feedback,
     dirty,
     unsaved,
     save,

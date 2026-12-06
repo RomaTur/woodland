@@ -13,7 +13,9 @@ jest.mock(
   'react-native-safe-area-context',
   () => require('react-native-safe-area-context/jest/mock').default,
 );
-jest.mock('../src/state/warehouse/useWarehouse', () => ({ useWarehouse: jest.fn() }));
+jest.mock('../src/state/warehouse/useWarehouse', () => ({
+  useWarehouse: jest.fn(),
+}));
 jest.mock('../src/device/native', () => ({
   device: {
     capturePhoto: jest.fn(),
@@ -99,6 +101,37 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => tree.unmount());
   jest.restoreAllMocks();
+});
+
+test('save feedback becomes successful only after the write completes', async () => {
+  let completeWrite!: () => void;
+  const waitForWrite = new Promise<void>(resolve => {
+    completeWrite = resolve;
+  });
+  (useWarehouse as jest.Mock).mockImplementation(() => ({
+    state,
+    busy: false,
+    run: async (command: Command) => {
+      await waitForWrite;
+      apply(command);
+      tree.update(render());
+      return true;
+    },
+  }));
+  await act(async () => tree.update(render()));
+  await act(async () => {
+    button('inspection-save').props.onPress();
+  });
+  const message = () =>
+    tree.root.findAllByProps({ testID: 'inspection-message' })[0]?.props
+      .children;
+
+  expect(message()).toBe('Сохраняем данные…');
+  await act(async () => {
+    completeWrite();
+    await waitForWrite;
+  });
+  expect(message()).toBe('Данные сохранены на планшете.');
 });
 test('cancelled camera creates no evidence; captured photo is attached only after durable update', async () => {
   await tap('inspection-tab-photos');

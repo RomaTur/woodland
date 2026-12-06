@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import {
   Alert,
   Image,
@@ -16,6 +17,8 @@ import { Icon } from '../../../shared/ui/Icon';
 import { photoStyles } from './PhotoStrip.styles';
 import type { PhotoStripProps } from './PhotoStrip.types';
 
+const photoEntrance = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+
 export function PhotoStrip({
   photos,
   title,
@@ -28,6 +31,20 @@ export function PhotoStrip({
   const [selected, setSelected] = useState<string | null>(null);
   const selectedIndex = photos.findIndex(photo => photo.fileName === selected);
   const current = photos[selectedIndex];
+  const previousPhotos = useRef(photos);
+  const addedPhotoNames = new Set(
+    photos
+      .filter(
+        photo =>
+          !previousPhotos.current.some(
+            previous => previous.fileName === photo.fileName,
+          ),
+      )
+      .map(photo => photo.fileName),
+  );
+  useEffect(() => {
+    previousPhotos.current = photos;
+  }, [photos]);
   useEffect(() => {
     if (selected !== null && selectedIndex < 0) setSelected(null);
   }, [selected, selectedIndex]);
@@ -56,7 +73,13 @@ export function PhotoStrip({
         contentContainerStyle={photoStyles.thumbnails}
       >
         {photos.map((photo, index) => (
-          <View key={photo.fileName} style={photoStyles.thumbnailWrap}>
+          <Animated.View
+            key={photo.fileName}
+            style={photoStyles.thumbnailWrap}
+            entering={
+              addedPhotoNames.has(photo.fileName) ? photoEntrance : undefined
+            }
+          >
             <Pressable
               testID={testID + '-photo-' + index}
               accessibilityRole="button"
@@ -100,7 +123,7 @@ export function PhotoStrip({
                 </View>
               </Pressable>
             )}
-          </View>
+          </Animated.View>
         ))}
         {onAdd && (
           <Pressable
