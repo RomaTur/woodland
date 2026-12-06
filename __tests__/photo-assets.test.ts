@@ -49,7 +49,7 @@ function fixture(existing: PhotoEvidence[]) {
     reconcilePhotos: jest.fn(async (retained: string[]) => {
       for (const file of files) if (!retained.includes(file)) files.delete(file);
     }),
-    deletePhotos: jest.fn(async (removed: string[]) => {
+    updatePhotoReferences: jest.fn(async (_added: string[], removed: string[]) => {
       removed.forEach(file => files.delete(file));
     }),
   };
@@ -175,7 +175,7 @@ test('reclaims a photo after the last durable reference is removed offline', asy
   fixtureState.failWrite(false);
   await remove(right);
   expect(fixtureState.files.has(shared.fileName)).toBe(false);
-  expect(fixtureState.assets.deletePhotos).toHaveBeenCalledTimes(1);
+  expect(fixtureState.assets.updatePhotoReferences).toHaveBeenCalledTimes(1);
   await expect(controller.sync()).rejects.toThrow(/недоступен/i);
 
   // The current exchange consumes envelope metadata and never reads photo bytes.
@@ -193,7 +193,7 @@ test('the next load reclaims a file left after a durable removal', async () => {
   observePhotoAssets(controller, fixtureState.assets);
   await controller.load();
 
-  fixtureState.assets.deletePhotos.mockRejectedValueOnce(
+  fixtureState.assets.updatePhotoReferences.mockRejectedValueOnce(
     new Error('Cleanup failed'),
   );
   await controller.execute({

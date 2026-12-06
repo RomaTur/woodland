@@ -221,8 +221,13 @@ class WoodlandDeviceModule(private val context: ReactApplicationContext) : React
     }
   }
 
+  @ReactMethod fun beginPhotoAttachment(fileName: String, promise: Promise) = run(promise) {
+    photoStore.beginAttachment(requirePhotoName(fileName))
+    promise.resolve(null)
+  }
+
   @ReactMethod fun finishPhotoCapture(fileName: String, attached: Boolean, promise: Promise) = run(promise) {
-    requireUnlocked()
+    // A capture owned by this bridge can settle after the UI returns to the PIN screen.
     photoStore.finishAttachment(requirePhotoName(fileName), attached)
     promise.resolve(null)
   }
@@ -233,9 +238,9 @@ class WoodlandDeviceModule(private val context: ReactApplicationContext) : React
     promise.resolve(null)
   }
 
-  @ReactMethod fun deletePhotos(fileNames: ReadableArray, promise: Promise) = run(promise) {
+  @ReactMethod fun updatePhotoReferences(added: ReadableArray, removed: ReadableArray, promise: Promise) = run(promise) {
     requireUnlocked()
-    photoStore.delete(photoNames(fileNames))
+    photoStore.updateReferences(photoNames(added), photoNames(removed))
     promise.resolve(null)
   }
 
@@ -454,6 +459,7 @@ class WoodlandDeviceModule(private val context: ReactApplicationContext) : React
 
   override fun invalidate() {
     invalidated = true
+    photoStore.closeAttachments()
     unlocked = false
     context.removeActivityEventListener(listener)
     UiThreadUtil.runOnUiThread {

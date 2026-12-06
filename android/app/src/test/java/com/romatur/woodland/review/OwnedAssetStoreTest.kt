@@ -64,7 +64,6 @@ class OwnedAssetStoreTest {
     store.write(pending, awaitingAttachment = true) { it.write(3) }
     partial.writeByte(9)
     recreated.retainOnly(setOf(linked.name))
-    recreated.delete(setOf(pending.name))
 
     assertTrue(linked.isFile)
     assertTrue(pending.isFile)
@@ -75,8 +74,64 @@ class OwnedAssetStoreTest {
     store.finishAttachment(pending.name, attached = true)
     recreated.retainOnly(setOf(linked.name, pending.name))
     assertTrue(pending.isFile)
-    recreated.delete(setOf(pending.name))
+    recreated.updateReferences(emptySet(), setOf(pending.name))
     assertFalse(pending.exists())
+  }
+
+  @Test fun removalDuringAttachmentIsReclaimedWhenTheCaptureFinishes() {
+    val pending = directory.root.resolve("photo_1111111111111111.jpg")
+    val store = OwnedAssetStore(directory.root, 10L, DeviceRules::validPhotoName)
+    store.write(pending, awaitingAttachment = true) { it.write(1) }
+    store.beginAttachment(pending.name)
+
+    store.updateReferences(emptySet(), setOf(pending.name))
+    assertTrue(pending.isFile)
+    store.finishAttachment(pending.name, attached = true)
+
+    assertFalse(pending.exists())
+  }
+
+  @Test fun aRenewedDurableReferenceCancelsDeletionWhileAttachmentSettles() {
+    val pending = directory.root.resolve("photo_1111111111111111.jpg")
+    val store = OwnedAssetStore(directory.root, 10L, DeviceRules::validPhotoName)
+    store.write(pending, awaitingAttachment = true) { it.write(1) }
+    store.beginAttachment(pending.name)
+
+    store.updateReferences(emptySet(), setOf(pending.name))
+    store.updateReferences(setOf(pending.name), emptySet())
+    store.finishAttachment(pending.name, attached = true)
+
+    assertTrue(pending.isFile)
+  }
+
+  @Test fun replacementCanCleanUpACaptureWhoseSaveNeverBegan() {
+    val abandoned = directory.root.resolve("photo_1111111111111111.jpg")
+    val original = OwnedAssetStore(directory.root, 10L, DeviceRules::validPhotoName)
+    val replacement = OwnedAssetStore(directory.root, 10L, DeviceRules::validPhotoName)
+    original.write(abandoned, awaitingAttachment = true) { it.write(1) }
+
+    original.closeAttachments()
+    assertThrows(IllegalStateException::class.java) { original.beginAttachment(abandoned.name) }
+    replacement.retainOnly(emptySet())
+
+    assertFalse(abandoned.exists())
+  }
+
+  @Test fun replacementKeepsAnUnsettledSaveUntilItSeesADurableReference() {
+    val uncertain = directory.root.resolve("photo_1111111111111111.jpg")
+    val original = OwnedAssetStore(directory.root, 10L, DeviceRules::validPhotoName)
+    val replacement = OwnedAssetStore(directory.root, 10L, DeviceRules::validPhotoName)
+    original.write(uncertain, awaitingAttachment = true) { it.write(1) }
+    original.beginAttachment(uncertain.name)
+
+    original.closeAttachments()
+    replacement.retainOnly(emptySet())
+    assertTrue(uncertain.isFile)
+
+    replacement.retainOnly(setOf(uncertain.name))
+    assertTrue(uncertain.isFile)
+    replacement.updateReferences(emptySet(), setOf(uncertain.name))
+    assertFalse(uncertain.exists())
   }
 
   @Test fun abandoningACaptureReclaimsQuota() {
@@ -103,7 +158,7 @@ class OwnedAssetStoreTest {
       store.retainOnly(setOf("../invalid.jpg"))
     }
     assertThrows(IllegalArgumentException::class.java) {
-      store.delete(setOf(retained.name, "../invalid.jpg"))
+      store.updateReferences(emptySet(), setOf(retained.name, "../invalid.jpg"))
     }
     store.retainOnly(setOf(retained.name))
     assertTrue(retained.isFile)

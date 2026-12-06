@@ -25,6 +25,7 @@ export function useInspectionFiles({
         setMessage('Съёмка отменена.');
         return;
       }
+      await device.beginPhotoAttachment(photo.fileName);
       const attached = await patchInspection({
         photos: [
           ...item.photos,
