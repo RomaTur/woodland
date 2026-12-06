@@ -1,14 +1,16 @@
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
+  FlatList,
   Pressable,
-  ScrollView,
   Text,
   View,
   useWindowDimensions,
+  type ListRenderItemInfo,
 } from 'react-native';
 import type { Inspection } from '../../../domain/quality/types';
 import { Button, Field, Tag, palette, styles } from '../../../shared/ui';
 import { Icon } from '../../../shared/ui/Icon';
+import type { RegisterRow } from '../register';
 import { list } from './QualityRegister.styles';
 import type { QualityRegisterProps } from './QualityRegister.types';
 
@@ -26,6 +28,108 @@ export function QualityRegister({
   onMore,
 }: QualityRegisterProps) {
   const wide = useWindowDimensions().width >= 840;
+  // The title scrolls away, so the sticky columns need their own list cell.
+  const tableHeader = wide && rows.length > 0;
+  const items = useMemo(
+    () => (tableHeader ? [null, ...rows] : rows),
+    [rows, tableHeader],
+  );
+  const renderItem = useCallback(
+    ({ item: row }: ListRenderItemInfo<RegisterRow | null>) => {
+      if (row === null) {
+        return (
+          <View style={list.tableHeader}>
+            <View style={list.grid}>
+              <Text style={[styles.muted, list.reference]}>Документ</Text>
+              <Text style={[styles.muted, list.status]}>Статус</Text>
+              <Text style={[styles.muted, list.description]}>
+                {history
+                  ? 'Объект / инспектор'
+                  : kind === 'job'
+                  ? 'Получатель / продукция'
+                  : 'Материал'}
+              </Text>
+              <Text style={[styles.muted, list.quantity]}>Штук</Text>
+              <View style={list.rowEnd} />
+            </View>
+          </View>
+        );
+      }
+      const status = row.last ? statusName(row.last) : 'Ожидает';
+      return (
+        <View style={list.row}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${row.reference}. ${row.title}. ${row.detail}. ${status}. ${row.count} шт.`}
+            accessibilityState={{ disabled: busy }}
+            testID={(history ? 'history-' : 'inspect-') + row.key}
+            disabled={busy}
+            onPress={() => (history ? onReport(row.key) : onDocument(row.key))}
+            style={({ pressed }) => [
+              list.grid,
+              list.record,
+              !wide && list.recordCompact,
+              pressed && list.recordPressed,
+            ]}
+          >
+            <Text style={[list.recordNumber, wide && list.reference]}>
+              {row.reference}
+            </Text>
+            <View style={wide && list.status}>
+              <Tag
+                tone={
+                  row.last?.status === 'hold'
+                    ? 'danger'
+                    : row.last
+                    ? 'positive'
+                    : 'neutral'
+                }
+              >
+                {status}
+              </Tag>
+            </View>
+            <View style={[list.description, !wide && list.descriptionCompact]}>
+              <Text style={list.recordText} numberOfLines={2}>
+                {row.title}
+              </Text>
+              <Text
+                numberOfLines={history ? undefined : 1}
+                style={styles.muted}
+              >
+                {row.detail}
+              </Text>
+            </View>
+            <Text style={[list.recordText, list.quantity]}>
+              {row.count}
+              {wide ? '' : ' шт.'}
+            </Text>
+            <View style={list.rowEnd}>
+              <Icon name="chevron-right" size={18} color={palette.accent} />
+            </View>
+          </Pressable>
+          {!history && row.last && (
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              testID={'report-' + row.key}
+              onPress={() => row.last && onReport(row.last.key)}
+              style={({ pressed }) => [
+                list.reportLink,
+                pressed && list.recordPressed,
+              ]}
+            >
+              <Text style={list.partitionText}>
+                {row.last.status === 'draft'
+                  ? 'Открыть черновик'
+                  : 'Открыть заключение'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      );
+    },
+    [busy, history, kind, onDocument, onReport, wide],
+  );
   return (
     <View style={list.screen}>
       <View style={list.toolbar}>
@@ -69,124 +173,35 @@ export function QualityRegister({
           />
         </View>
       </View>
-      <ScrollView
+      <FlatList
         testID="workspace-scroll"
-        stickyHeaderIndices={wide && rows.length ? [1] : []}
+        data={items}
+        renderItem={renderItem}
+        keyExtractor={item => (item ? 'record-' + item.key : 'table-header')}
+        stickyHeaderIndices={tableHeader ? [1] : undefined}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={list.content}
-      >
-        <View style={list.listTitle}>
-          <Text accessibilityRole="header" style={styles.heading}>
-            {history
-              ? 'История осмотров'
-              : kind === 'job'
-              ? 'Заказы к осмотру'
-              : 'Партии материалов'}
-          </Text>
-          <Text style={styles.muted}>{total} в списке</Text>
-        </View>
-        {wide && rows.length > 0 && (
-          <View style={list.tableHeader}>
-            <View style={list.grid}>
-              <Text style={[styles.muted, list.reference]}>Документ</Text>
-              <Text style={[styles.muted, list.status]}>Статус</Text>
-              <Text style={[styles.muted, list.description]}>
-                {history
-                  ? 'Объект / инспектор'
-                  : kind === 'job'
-                  ? 'Получатель / продукция'
-                  : 'Материал'}
-              </Text>
-              <Text style={[styles.muted, list.quantity]}>Штук</Text>
-              <View style={list.rowEnd} />
-            </View>
+        ListHeaderComponent={
+          <View style={list.listTitle}>
+            <Text accessibilityRole="header" style={styles.heading}>
+              {history
+                ? 'История осмотров'
+                : kind === 'job'
+                ? 'Заказы к осмотру'
+                : 'Партии материалов'}
+            </Text>
+            <Text style={styles.muted}>{total} в списке</Text>
           </View>
-        )}
-        {rows.map(row => {
-          const status = row.last ? statusName(row.last) : 'Ожидает';
-          return (
-            <View key={row.key} style={list.row}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`${row.reference}. ${row.title}. ${row.detail}. ${status}. ${row.count} шт.`}
-                accessibilityState={{ disabled: busy }}
-                testID={(history ? 'history-' : 'inspect-') + row.key}
-                disabled={busy}
-                onPress={() =>
-                  history ? onReport(row.key) : onDocument(row.key)
-                }
-                style={({ pressed }) => [
-                  list.grid,
-                  list.record,
-                  !wide && list.recordCompact,
-                  pressed && list.recordPressed,
-                ]}
-              >
-                <Text style={[list.recordNumber, wide && list.reference]}>
-                  {row.reference}
-                </Text>
-                <View style={wide && list.status}>
-                  <Tag
-                    tone={
-                      row.last?.status === 'hold'
-                        ? 'danger'
-                        : row.last
-                        ? 'positive'
-                        : 'neutral'
-                    }
-                  >
-                    {status}
-                  </Tag>
-                </View>
-                <View
-                  style={[list.description, !wide && list.descriptionCompact]}
-                >
-                  <Text style={list.recordText} numberOfLines={2}>
-                    {row.title}
-                  </Text>
-                  <Text
-                    numberOfLines={history ? undefined : 1}
-                    style={styles.muted}
-                  >
-                    {row.detail}
-                  </Text>
-                </View>
-                <Text style={[list.recordText, list.quantity]}>
-                  {row.count}
-                  {wide ? '' : ' шт.'}
-                </Text>
-                <View style={list.rowEnd}>
-                  <Icon name="chevron-right" size={18} color={palette.accent} />
-                </View>
-              </Pressable>
-              {!history && row.last && (
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  testID={'report-' + row.key}
-                  onPress={() => row.last && onReport(row.last.key)}
-                  style={({ pressed }) => [
-                    list.reportLink,
-                    pressed && list.recordPressed,
-                  ]}
-                >
-                  <Text style={list.partitionText}>
-                    {row.last.status === 'draft'
-                      ? 'Открыть черновик'
-                      : 'Открыть заключение'}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          );
-        })}
-        {history && total > rows.length && (
-          <Button secondary testID="history-more" onPress={onMore}>
-            Ещё отчёты
-          </Button>
-        )}
-        {rows.length === 0 && (
+        }
+        ListFooterComponent={
+          history && total > rows.length ? (
+            <Button secondary testID="history-more" onPress={onMore}>
+              Ещё отчёты
+            </Button>
+          ) : undefined
+        }
+        ListEmptyComponent={
           <View style={list.empty}>
             <Text style={styles.heading}>
               {history && !query ? 'Отчётов пока нет' : 'Ничего не найдено'}
@@ -197,8 +212,8 @@ export function QualityRegister({
                 : 'Проверьте номер или измените запрос.'}
             </Text>
           </View>
-        )}
-      </ScrollView>
+        }
+      />
     </View>
   );
 }

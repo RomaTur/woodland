@@ -1,17 +1,17 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { useWarehouse } from '../../state/warehouse/useWarehouse';
+import { useWarehouseData } from '../../state/warehouse/useWarehouse';
 import { Heading, styles } from '../../shared/ui';
 
 export function History() {
-  const { state } = useWarehouse();
+  const activity = useWarehouseData(snapshot => snapshot.activity);
   return (
     <View style={styles.section}>
       <Heading
         title="Журнал операций"
         subtitle="Сохранённые действия в порядке выполнения"
       />
-      {!state.activity.length && (
+      {!activity.length && (
         <View style={styles.panel}>
           <Text style={styles.heading}>Журнал готов к работе</Text>
           <Text style={styles.muted}>
@@ -19,7 +19,7 @@ export function History() {
           </Text>
         </View>
       )}
-      {[...state.activity].reverse().map((event, i) => (
+      {[...activity].reverse().map((event, i) => (
         <View key={event.key} style={[styles.panel, { gap: 8 }]}>
           <Text style={styles.muted}>
             {new Date(event.at).toLocaleString('ru-RU')}

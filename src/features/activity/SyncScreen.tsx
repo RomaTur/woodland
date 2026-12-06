@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useWarehouse } from '../../state/warehouse/useWarehouse';
+import {
+  useWarehouseBusy,
+  useWarehouseData,
+  useWarehouseSync,
+} from '../../state/warehouse/useWarehouse';
 import { Button, Heading, Tag, palette, styles } from '../../shared/ui';
 import type { SimulatorMode } from '../../data/simulator';
 
@@ -12,7 +16,9 @@ interface SyncScreenProps {
 }
 
 export function Sync({ modeControl }: SyncScreenProps) {
-  const { state, busy, sync } = useWarehouse();
+  const outbox = useWarehouseData(snapshot => snapshot.outbox);
+  const busy = useWarehouseBusy();
+  const sync = useWarehouseSync();
   const [mode, setMode] = useState(modeControl.mode);
   const [finished, setFinished] = useState(false);
   const choose = (value: typeof mode) => {
@@ -27,9 +33,9 @@ export function Sync({ modeControl }: SyncScreenProps) {
         subtitle="Локальный симулятор сервиса · вымышленные операции"
       />
       <View style={styles.panel}>
-        <Tag warm={!!state.outbox.length}>
-          {state.outbox.length
-            ? `Ожидают обмена · ${state.outbox.length}`
+        <Tag warm={!!outbox.length}>
+          {outbox.length
+            ? `Ожидают обмена · ${outbox.length}`
             : 'Все операции подтверждены'}
         </Tag>
         <Text style={styles.heading}>Проверьте работу при сбое связи</Text>
@@ -58,7 +64,7 @@ export function Sync({ modeControl }: SyncScreenProps) {
         </View>
         <Button
           testID="sync-send"
-          disabled={busy || !state.outbox.length}
+          disabled={busy || !outbox.length}
           busy={busy}
           onPress={async () => {
             await sync();
@@ -67,13 +73,13 @@ export function Sync({ modeControl }: SyncScreenProps) {
         >
           Отправить накопленные операции
         </Button>
-        {finished && !state.outbox.length && (
+        {finished && !outbox.length && (
           <Text testID="sync-success" style={styles.text}>
             Обмен завершён
           </Text>
         )}
       </View>
-      {state.outbox.map(event => (
+      {outbox.map(event => (
         <View key={event.key} style={[styles.panel, { gap: 8 }]}>
           <View style={styles.spread}>
             <Text style={styles.text}>Изменение {event.revision}</Text>
@@ -84,7 +90,7 @@ export function Sync({ modeControl }: SyncScreenProps) {
           <Text style={styles.muted}>Попыток отправки {event.attempts}</Text>
         </View>
       ))}
-      {state.outbox.some(e => e.state === 'conflict') && (
+      {outbox.some(e => e.state === 'conflict') && (
         <View style={styles.panel}>
           <Text style={{ fontSize: 15, color: palette.orange }}>
             Симуляция конфликта приостановила очередь. Выберите «Доступен» и

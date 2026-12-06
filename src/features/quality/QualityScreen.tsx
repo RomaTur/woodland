@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BackHandler } from 'react-native';
 import { useWarehouse } from '../../state/warehouse/useWarehouse';
 import { subjectFingerprint } from '../../domain/quality/subject';
@@ -52,6 +52,20 @@ export function Quality({
     );
     return () => subscription.remove();
   }, [documentKey, current]);
+  const registerOpen = !current && !documentKey;
+  const { rows, total } = useMemo(
+    () =>
+      registerOpen
+        ? buildRegister(state, {
+            kind,
+            history,
+            filter,
+            historyQuery,
+            historyLimit,
+          })
+        : { rows: [], total: 0 },
+    [state, kind, history, filter, historyQuery, historyLimit, registerOpen],
+  );
   const open = async (key: string) => {
     if (busy) return;
     const fingerprint = subjectFingerprint(state, kind, key);
@@ -119,13 +133,6 @@ export function Quality({
       />
     );
   }
-  const { rows, total } = buildRegister(state, {
-    kind,
-    history,
-    filter,
-    historyQuery,
-    historyLimit,
-  });
   return (
     <QualityRegister
       kind={kind}
