@@ -6,6 +6,7 @@ import { useInspector } from '../session/AuthGate';
 import { DocumentCard } from './components/DocumentCard';
 import { QualityRegister } from './components/QualityRegister';
 import { buildRegister, type SubjectKind } from './register';
+import { lookupRegisterScan } from './registerScan';
 import { InspectionEditor } from './inspection/InspectionEditor';
 
 export function Quality({
@@ -141,6 +142,15 @@ export function Quality({
       rows={rows}
       total={total}
       busy={busy}
+      scanner={{
+        lookup: code => lookupRegisterScan(state, code),
+        open: subject => {
+          if (subject.kind !== kind) setFilter('');
+          setKind(subject.kind);
+          setHistory(false);
+          setDocumentKey(subject.key);
+        },
+      }}
       onTabChange={tab => {
         setHistory(tab === 'history');
         if (tab !== 'history') {

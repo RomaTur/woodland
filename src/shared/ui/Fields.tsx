@@ -25,6 +25,10 @@ export function Field({
   returnKeyType,
   compact = false,
   onFocus,
+  autoFocus,
+  autoCorrect,
+  autoCapitalize,
+  submitBehavior,
 }: {
   label: string;
   value: string;
@@ -35,11 +39,14 @@ export function Field({
   editable?: boolean;
   error?: string;
   placeholder?: string;
-  onSubmitEditing?: () => void;
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
   returnKeyType?: TextInputProps['returnKeyType'];
   compact?: boolean;
   onFocus?: () => void;
-}) {
+} & Pick<
+  TextInputProps,
+  'autoFocus' | 'autoCorrect' | 'autoCapitalize' | 'submitBehavior'
+>) {
   const [focused, setFocused] = useState(false);
   const { fontScale } = useWindowDimensions();
   const scale = Math.max(1, fontScale);
@@ -76,6 +83,10 @@ export function Field({
           onChangeText={onChangeText}
           onSubmitEditing={onSubmitEditing}
           returnKeyType={returnKeyType}
+          autoFocus={autoFocus}
+          autoCorrect={autoCorrect}
+          autoCapitalize={autoCapitalize}
+          submitBehavior={submitBehavior}
           onFocus={() => {
             setFocused(true);
             onFocus?.();
