@@ -105,3 +105,31 @@ test('opening a document is read-only and starting its inspection creates one dr
   expect(state.inspections).toHaveLength(1);
   expect(control('inspection-marking', 'onChangeText')).toBeDefined();
 });
+
+test('finds a specific stock lot by code even when it shares an article', async () => {
+  const original = state.stock.find(lot => lot.key === 'lot-tabletop-oak')!;
+  state = execute(
+    state,
+    {
+      type: 'receive',
+      lot: { ...original, location: 'Г-04', quantity: 4 },
+    },
+    {
+      key: 'stock-lot-test',
+      at: '2026-01-10T12:00:00.000Z',
+      expectedRevision: state.revision,
+    },
+  );
+  const added = state.stock.at(-1)!;
+  await tap('app-menu');
+  await tap('nav-stock');
+  const newLotId = `stock-${added.sku}-${added.key}`;
+  expect(control(newLotId)).toBeDefined();
+
+  await act(async () =>
+    control('stock-search', 'onChangeText').props.onChangeText(added.key),
+  );
+  expect(control(`stock-${original.sku}-${original.key}`)).toBeUndefined();
+  await tap(newLotId);
+  expect(control('inventory-count', 'onChangeText').props.value).toBe('4');
+});

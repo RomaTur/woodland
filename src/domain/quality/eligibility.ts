@@ -1,4 +1,5 @@
-import type { Job, Warehouse } from '../types';
+import type { Job, StockLot, Warehouse } from '../types';
+import type { LotAllocation } from '../lots';
 import { CRITERIA } from './catalogue';
 import { commandDay, dateValid, measurementNames } from './fieldValidation';
 import { parseSubjectFingerprint, subjectFingerprint } from './subject';
@@ -97,20 +98,71 @@ export function inspectionIssues(inspection: Inspection): string[] {
   ];
 }
 
+function latestSignedDecision(
+  state: Warehouse,
+  kind: Inspection['subjectKind'],
+  key: string,
+): Inspection | undefined {
+  for (let index = state.inspections.length - 1; index >= 0; index--) {
+    const item = state.inspections[index];
+    if (
+      item.subjectKind === kind &&
+      item.subjectKey === key &&
+      item.status !== 'draft'
+    ) {
+      return item;
+    }
+  }
+}
+
 export function latestRelease(
   state: Warehouse,
   job: Job,
 ): Inspection | undefined {
-  const latest = [...state.inspections]
-    .reverse()
-    .find(
-      item =>
-        item.subjectKind === 'job' &&
-        item.subjectKey === job.key &&
-        item.status !== 'draft',
-    );
+  const latest = latestSignedDecision(state, 'job', job.key);
   return latest?.status === 'released' &&
     latest.subjectFingerprint === subjectFingerprint(state, 'job', job.key)
     ? latest
     : undefined;
+}
+
+export function lotQualityIssue(
+  state: Warehouse,
+  lot: StockLot,
+): string | undefined {
+  const latest = latestSignedDecision(state, 'lot', lot.key);
+  if (latest?.status === 'hold') {
+    return 'Партия задержана контролем качества. Нужен подписанный допуск по партии.';
+  }
+  if (latest?.status !== 'released') return;
+
+  const signed = parseSubjectFingerprint(latest.subjectFingerprint).lots[0];
+  if (
+    lot.quantity > signed.quantity ||
+    lot.key !== signed.key ||
+    lot.sku !== signed.sku ||
+    lot.kind !== signed.kind ||
+    lot.label !== signed.label ||
+    lot.species !== signed.species ||
+    lot.size !== signed.size ||
+    lot.location !== signed.location
+  ) {
+    return 'Допуск партии устарел после изменения остатка или данных партии. Нужен новый подписанный допуск.';
+  }
+}
+
+export function dispatchQualityIssue(
+  state: Warehouse,
+  job: Job,
+  allocations: readonly LotAllocation[],
+): string | undefined {
+  for (const { lot } of allocations) {
+    const issue = lotQualityIssue(state, lot);
+    if (issue) {
+      return `Отгрузка приостановлена. ${lot.key} · ${lot.location}. ${issue}`;
+    }
+  }
+  if (!latestRelease(state, job)) {
+    return 'Для отгрузки требуется действующее заключение контроля качества.';
+  }
 }

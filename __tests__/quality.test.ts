@@ -481,3 +481,179 @@ test.each(['comment', 'caption', 'summary'] as const)(
     expect(state.inspections[0].status).toBe('draft');
   },
 );
+
+function withSecondOakLot(firstQuantity: number): Warehouse {
+  const state = createSeed();
+  const first = state.stock.find(lot => lot.key === 'lot-tabletop-oak')!;
+  first.quantity = firstQuantity;
+  state.stock.push({
+    ...first,
+    key: 'lot-tabletop-oak-second',
+    location: 'Г-04',
+    quantity: 4,
+  });
+  return state;
+}
+
+function decideOakLot(
+  state: Warehouse,
+  subjectKey: string,
+  decision: 'hold' | 'released',
+): Warehouse {
+  const draftState = apply(state, {
+    type: 'quality.start',
+    subjectKind: 'lot',
+    subjectKey,
+    inspector: 'Инспектор',
+  });
+  return sign(
+    update(draftState, { ...fields(), inspectedQuantity: 1 }),
+    decision,
+  );
+}
+
+test('freezes contributing lots and debits them in storage order', () => {
+  const state = sign(update(draft(ready(withSecondOakLot(1)))));
+  const frozen = JSON.parse(state.inspections[0].subjectFingerprint);
+  expect(frozen.lots.map((lot: { key: string }) => lot.key)).toEqual([
+    'lot-tabletop-oak',
+    'lot-tabletop-oak-second',
+    'lot-shelf-pine',
+  ]);
+
+  const dispatched = apply(state, { type: 'dispatch', jobKey: 'job-101' });
+  expect(dispatched.stock.filter(lot => lot.sku === 'TOP-OAK-120')).toEqual([
+    expect.objectContaining({ key: 'lot-tabletop-oak', quantity: 0 }),
+    expect.objectContaining({ key: 'lot-tabletop-oak-second', quantity: 3 }),
+  ]);
+  expect(dispatched.jobs[0]).toMatchObject({
+    dispatchedLots: [
+      { lotKey: 'lot-tabletop-oak', quantity: 1 },
+      { lotKey: 'lot-tabletop-oak-second', quantity: 1 },
+      { lotKey: 'lot-shelf-pine', quantity: 3 },
+    ],
+  });
+  expect(decodeSnapshot(JSON.stringify(dispatched))).toEqual(dispatched);
+});
+
+test('invalidates a job release when a contributing second lot changes', () => {
+  const state = sign(update(draft(ready(withSecondOakLot(1)))));
+  const adjusted = apply(state, {
+    type: 'adjust',
+    lotKey: 'lot-tabletop-oak-second',
+    quantity: 3,
+    reason: 'Пересчёт',
+  });
+  expect(() =>
+    apply(adjusted, { type: 'dispatch', jobKey: 'job-101' }),
+  ).toThrow(/контрол|качеств/i);
+});
+
+test('blocks dispatch for a held contributing lot until the next signed lot release', () => {
+  const lotKey = 'lot-tabletop-oak-second';
+  let state = sign(update(draft(ready(withSecondOakLot(1)))));
+  state = decideOakLot(state, lotKey, 'released');
+  state = decideOakLot(state, lotKey, 'hold');
+  expect(() => apply(state, { type: 'dispatch', jobKey: 'job-101' })).toThrow(
+    /приостанов|задерж/i,
+  );
+  state = decideOakLot(state, lotKey, 'released');
+  expect(
+    apply(state, { type: 'dispatch', jobKey: 'job-101' }).jobs[0].stage,
+  ).toBe('dispatched');
+});
+
+test('keeps an earlier single-lot release valid when an unused second lot is received and held', () => {
+  let state = sign(update(draft(ready(createSeed()))));
+  const first = state.stock.find(lot => lot.key === 'lot-tabletop-oak')!;
+  const legacyFingerprint = JSON.stringify({
+    kind: 'job',
+    key: 'job-101',
+    quantity: 5,
+    lines: state.jobs[0].lines.map(({ key, sku, label, location, picked }) => ({
+      key,
+      sku,
+      label,
+      location,
+      quantity: picked,
+    })),
+    lots: [first, state.stock.find(lot => lot.key === 'lot-shelf-pine')],
+  });
+  expect(state.inspections[0].subjectFingerprint).toBe(legacyFingerprint);
+  state = apply(state, {
+    type: 'receive',
+    lot: { ...first, location: 'Г-04', quantity: 4 },
+  });
+  const added = state.stock.at(-1)!;
+  state = decideOakLot(state, added.key, 'hold');
+  state = decodeSnapshot(JSON.stringify(state));
+  expect(state.inspections[0].subjectFingerprint).toBe(legacyFingerprint);
+
+  const dispatched = apply(state, { type: 'dispatch', jobKey: 'job-101' });
+  expect(dispatched.jobs[0].stage).toBe('dispatched');
+  expect(dispatched.stock.find(lot => lot.key === added.key)?.quantity).toBe(4);
+});
+
+test('rejects persisted lot debits whose amounts do not match the shipment', () => {
+  const state = sign(update(draft(ready(createSeed()))));
+  const dispatched = apply(state, { type: 'dispatch', jobKey: 'job-101' });
+  Object.assign(dispatched.jobs[0], {
+    dispatchedLots: [
+      { lotKey: 'lot-tabletop-oak', quantity: 5 },
+      { lotKey: 'lot-shelf-pine', quantity: 3 },
+    ],
+  });
+  expect(() => decodeSnapshot(JSON.stringify(dispatched))).toThrow(/snapshot/i);
+});
+
+test('requires a fresh lot release after an increased balance even with a new order release', () => {
+  const lotKey = 'lot-tabletop-oak-second';
+  let state = ready(withSecondOakLot(1));
+  state = decideOakLot(state, lotKey, 'hold');
+  state = decideOakLot(state, lotKey, 'released');
+  state = apply(state, {
+    type: 'adjust',
+    lotKey,
+    quantity: 5,
+    reason: 'Пересчёт',
+  });
+  state = sign(update(draft(state)));
+  expect(() => apply(state, { type: 'dispatch', jobKey: 'job-101' })).toThrow(
+    /допуск партии устарел/i,
+  );
+
+  state = decideOakLot(state, lotKey, 'released');
+  expect(
+    apply(state, { type: 'dispatch', jobKey: 'job-101' }).jobs[0].stage,
+  ).toBe('dispatched');
+});
+
+test('preserves the lot release after its balance decreases', () => {
+  const lotKey = 'lot-tabletop-oak-second';
+  let state = decideOakLot(ready(withSecondOakLot(1)), lotKey, 'released');
+  state = apply(state, {
+    type: 'adjust',
+    lotKey,
+    quantity: 3,
+    reason: 'Пересчёт',
+  });
+  state = sign(update(draft(state)));
+  expect(
+    apply(state, { type: 'dispatch', jobKey: 'job-101' }).jobs[0].stage,
+  ).toBe('dispatched');
+});
+
+test('requires a fresh lot release if the signed lot attributes change', () => {
+  const lotKey = 'lot-tabletop-oak-second';
+  const released = decideOakLot(ready(withSecondOakLot(1)), lotKey, 'released');
+  const moved = {
+    ...released,
+    stock: released.stock.map(lot =>
+      lot.key === lotKey ? { ...lot, location: 'Г-05' } : lot,
+    ),
+  };
+  const approved = sign(update(draft(moved)));
+  expect(() =>
+    apply(approved, { type: 'dispatch', jobKey: 'job-101' }),
+  ).toThrow(/допуск партии устарел/i);
+});

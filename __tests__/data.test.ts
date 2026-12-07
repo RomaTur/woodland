@@ -152,13 +152,25 @@ describe('durable application controller', () => {
     await expect(controller.load()).rejects.toThrow(/snapshot/i);
     expect(local.value).toBe('{broken');
   });
-  test('rejects duplicate stock SKU without replacing persisted data', async () => {
+  test('loads multiple matching lots for one SKU in storage order', async () => {
+    const { local, controller } = setup();
+    const saved = initial();
+    saved.stock.push({
+      ...saved.stock[0],
+      key: 'lot-oak-second',
+      location: 'B-02',
+    });
+    local.value = JSON.stringify(saved);
+    expect((await controller.load()).stock).toEqual(saved.stock);
+  });
+  test('rejects a conflicting stock SKU without replacing persisted data', async () => {
     const { local, controller } = setup();
     const corrupt = initial();
     corrupt.stock.push({
       ...corrupt.stock[0],
       key: 'lot-oak-duplicate',
       location: 'B-02',
+      size: '30 × 100 × 500 mm',
     });
     const saved = JSON.stringify(corrupt);
     local.value = saved;

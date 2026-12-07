@@ -12,6 +12,7 @@ export type PickLine = {
   shortageNote: string;
 };
 export type Parcel = { label: string; massGrams: number };
+type DispatchedLot = { lotKey: string; quantity: number };
 export type Job = {
   key: string;
   reference: string;
@@ -24,6 +25,7 @@ export type Job = {
   lines: PickLine[];
   parcel: Parcel | null;
   dispatchedAt: string | null;
+  dispatchedLots?: DispatchedLot[];
 };
 export type Activity = {
   key: string;
