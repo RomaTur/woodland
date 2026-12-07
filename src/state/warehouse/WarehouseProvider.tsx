@@ -39,9 +39,12 @@ export function WarehouseProvider({
 }
 
 function WarehouseReady({ children, onLoadError }: WarehouseReadyProps) {
-  const { snapshot, loadError } = useWarehouseSelector(s => s.warehouse);
+  const ready = useWarehouseSelector(
+    state => state.warehouse.snapshot !== null,
+  );
+  const loadError = useWarehouseSelector(state => state.warehouse.loadError);
   useEffect(() => {
     if (loadError) onLoadError(loadError);
   }, [loadError, onLoadError]);
-  return snapshot ? children : null;
+  return ready ? children : null;
 }

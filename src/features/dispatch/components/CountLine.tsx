@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useWarehouse } from '../../../state/warehouse/useWarehouse';
+import { useWarehouseCommand } from '../../../state/warehouse/useWarehouse';
 import type { Job, PickLine } from '../../../domain/types';
 import { Button, Field, Tag, styles } from '../../../shared/ui';
 
@@ -13,7 +13,7 @@ export function CountLine({
   line: PickLine;
   onDirty: (value: boolean) => void;
 }) {
-  const { run, busy } = useWarehouse();
+  const { run, busy } = useWarehouseCommand();
   const [quantity, setQuantity] = useState(
     line.counted ? String(line.picked) : '',
   );

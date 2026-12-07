@@ -2,12 +2,22 @@ import React from 'react';
 import { Alert } from 'react-native';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { Workspace } from '../src/app/navigation/Workspace';
-import { useWarehouse } from '../src/state/warehouse/useWarehouse';
+import {
+  useClearWarehouseError,
+  useWarehouse,
+  useWarehouseData,
+} from '../src/state/warehouse/useWarehouse';
 import { createSeed } from '../src/domain/seed';
 import { execute } from '../src/domain/engine';
 import { Command } from '../src/domain/types';
 
-jest.mock('../src/state/warehouse/useWarehouse', () => ({ useWarehouse: jest.fn() }));
+jest.mock('../src/state/warehouse/useWarehouse', () => ({
+  useClearWarehouseError: jest.fn(),
+  useWarehouse: jest.fn(),
+  useWarehouseBusy: () => false,
+  useWarehouseData: jest.fn(),
+  useWarehouseError: () => '',
+}));
 jest.mock('../src/features/session/AuthGate', () => ({
   useInspector: () => ({ name: 'Демо инспектор', lock: jest.fn() }),
 }));
@@ -26,11 +36,11 @@ const tap = async (id: string) =>
 
 beforeEach(async () => {
   state = createSeed();
+  (useWarehouseData as jest.Mock).mockImplementation(select => select(state));
+  (useClearWarehouseError as jest.Mock).mockReturnValue(clearError);
   (useWarehouse as jest.Mock).mockImplementation(() => ({
     state,
     busy: false,
-    error: '',
-    clearError,
     run: async (command: Command) => {
       state = execute(state, command, {
         key: 'workspace-' + (state.revision + 1),

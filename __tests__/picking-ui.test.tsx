@@ -1,6 +1,10 @@
 import React from 'react';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
-import { useWarehouse } from '../src/state/warehouse/useWarehouse';
+import {
+  useWarehouse,
+  useWarehouseCommand,
+  useWarehouseData,
+} from '../src/state/warehouse/useWarehouse';
 import { Jobs } from '../src/features/dispatch/DispatchScreen';
 import { execute } from '../src/domain/engine';
 import { createSeed } from '../src/domain/seed';
@@ -8,6 +12,8 @@ import type { Command } from '../src/domain/types';
 
 jest.mock('../src/state/warehouse/useWarehouse', () => ({
   useWarehouse: jest.fn(),
+  useWarehouseCommand: jest.fn(),
+  useWarehouseData: jest.fn(),
 }));
 
 const mockedWarehouse = useWarehouse as jest.Mock;
@@ -40,6 +46,8 @@ const input = (id: string) =>
 beforeEach(async () => {
   state = createSeed();
   busy = false;
+  (useWarehouseCommand as jest.Mock).mockImplementation(() => mockedWarehouse());
+  (useWarehouseData as jest.Mock).mockImplementation(select => select(state));
   apply({ type: 'begin', jobKey: 'job-101' });
   apply({
     type: 'count',

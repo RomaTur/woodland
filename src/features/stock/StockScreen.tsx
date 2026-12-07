@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useWarehouse } from '../../state/warehouse/useWarehouse';
+import {
+  useWarehouse,
+  useWarehouseCommand,
+} from '../../state/warehouse/useWarehouse';
 import { reservedQuantity } from '../../domain/engine';
 import { StockLot } from '../../domain/types';
 import { Button, Field, Heading, Tag, palette, styles } from '../../shared/ui';
@@ -175,7 +178,7 @@ function Receipt({
   onBack: () => void;
   onSaved: (s: string) => void;
 }) {
-  const { run, busy } = useWarehouse();
+  const { run, busy } = useWarehouseCommand();
   const [kind, setKind] = useState<'raw' | 'finished'>('raw');
   const [label, setLabel] = useState('');
   const [sku, setSku] = useState('');
