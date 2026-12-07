@@ -25,8 +25,11 @@ export function useInspectionFiles({
         setMessage('Съёмка отменена.');
         return;
       }
-      if (
-        await patchInspection({
+      let attached: boolean | undefined = false;
+      try {
+        await device.beginPhotoAttachment(photo.fileName);
+        attached = undefined;
+        attached = await patchInspection({
           photos: [
             ...item.photos,
             {
@@ -37,8 +40,18 @@ export function useInspectionFiles({
               capturedAt: new Date().toISOString(),
             },
           ],
-        })
-      ) {
+        });
+      } finally {
+        // An unexpected storage rejection can leave the durable outcome unknown.
+        if (attached !== undefined) {
+          try {
+            await device.finishPhotoCapture(photo.fileName, attached);
+          } catch {
+            /* Startup reconciles the file against the saved inspections. */
+          }
+        }
+      }
+      if (attached) {
         if (description === caption) setCaption('');
         setMessage('Фотография добавлена.');
       }
