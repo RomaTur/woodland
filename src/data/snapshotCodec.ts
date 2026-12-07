@@ -123,31 +123,34 @@ export function decodeSnapshot(raw: string): Warehouse {
   outbox.forEach(validateEnvelope);
   applied.forEach(key => text(key, 'applied key'));
   const warehouse = parsed as Warehouse;
+  const jobKeys = new Set(warehouse.jobs.map(job => job.key));
+  const lotKeys = new Set(warehouse.stock.map(lot => lot.key));
+  const appliedKeys = new Set(warehouse.applied);
+  const activityByKey = new Map(
+    warehouse.activity.map(entry => [entry.key, entry]),
+  );
+  const inspectionByKey = new Map<string, Warehouse['inspections'][number]>();
   warehouse.inspections.forEach(item => {
     try {
       validateInspection(item);
     } catch {
       throw new Error('Invalid snapshot: quality inspection');
     }
+    inspectionByKey.set(item.key, item);
     requireValue(
       item.subjectKind === 'job'
-        ? warehouse.jobs.some(job => job.key === item.subjectKey)
-        : warehouse.stock.some(lotEntry => lotEntry.key === item.subjectKey),
+        ? jobKeys.has(item.subjectKey)
+        : lotKeys.has(item.subjectKey),
       'inspection subject reference',
     );
     const creationKey = item.key.slice('inspection-'.length);
     requireValue(
-      item.key.startsWith('inspection-') &&
-        warehouse.applied.includes(creationKey),
+      item.key.startsWith('inspection-') && appliedKeys.has(creationKey),
       'inspection creation command reference',
     );
+    const creation = activityByKey.get(`activity-${creationKey}`);
     requireValue(
-      warehouse.activity.some(
-        entry =>
-          entry.key === `activity-${creationKey}` &&
-          entry.jobKey === item.subjectKey &&
-          entry.at === item.openedAt,
-      ),
+      creation?.jobKey === item.subjectKey && creation.at === item.openedAt,
       'inspection creation audit reference',
     );
   });
@@ -192,14 +195,11 @@ export function decodeSnapshot(raw: string): Warehouse {
   warehouse.outbox.forEach((item, index) => {
     if (item.command.type === 'quality.start') {
       const command = item.command;
+      const inspection = inspectionByKey.get(`inspection-${item.key}`);
       requireValue(
-        warehouse.inspections.some(
-          inspection =>
-            inspection.key === `inspection-${item.key}` &&
-            inspection.subjectKind === command.subjectKind &&
-            inspection.subjectKey === command.subjectKey &&
-            inspection.inspector === command.inspector,
-        ),
+        inspection?.subjectKind === command.subjectKind &&
+          inspection.subjectKey === command.subjectKey &&
+          inspection.inspector === command.inspector,
         'quality start reference',
       );
     } else if (
@@ -207,9 +207,7 @@ export function decodeSnapshot(raw: string): Warehouse {
       item.command.type === 'quality.sign'
     ) {
       const command = item.command;
-      const inspection = warehouse.inspections.find(
-        candidate => candidate.key === command.inspectionKey,
-      );
+      const inspection = inspectionByKey.get(command.inspectionKey);
       requireValue(inspection, 'quality command inspection reference');
       if (command.type === 'quality.sign')
         requireValue(
