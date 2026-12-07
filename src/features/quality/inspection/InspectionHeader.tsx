@@ -1,6 +1,6 @@
+import type { InspectionHeaderProps } from './inspection.types';
 import React from 'react';
 import { Text, View } from 'react-native';
-import type { Inspection } from '../../../quality/types';
 import { Button, Tag } from '../../../shared/ui';
 import { ui } from './styles';
 
@@ -11,14 +11,7 @@ export function InspectionHeader({
   material,
   quantity,
   onBack,
-}: {
-  item: Inspection;
-  locked: boolean;
-  editable: boolean;
-  material: string;
-  quantity: number;
-  onBack: () => void;
-}) {
+}: InspectionHeaderProps) {
   return (
     <View testID="inspection-context" style={ui.context}>
       <Button

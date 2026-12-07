@@ -1,120 +1,17 @@
-import type { Command, Envelope, Warehouse } from '../domain/types';
-import { validateInspection, validateQualityCommand } from '../quality/engine';
-
-type RecordValue = Record<string, unknown>;
-
-function requireValue(condition: unknown, path: string): asserts condition {
-  if (!condition) throw new Error(`Invalid snapshot: ${path}`);
-}
-function record(value: unknown, path: string): RecordValue {
-  requireValue(
-    typeof value === 'object' && value !== null && !Array.isArray(value),
-    path,
-  );
-  return value as RecordValue;
-}
-function text(
-  value: unknown,
-  path: string,
-  empty = false,
-): asserts value is string {
-  requireValue(
-    typeof value === 'string' && (empty || value.trim().length > 0),
-    path,
-  );
-}
-function integer(
-  value: unknown,
-  path: string,
-  minimum = 0,
-): asserts value is number {
-  requireValue(
-    typeof value === 'number' &&
-      Number.isSafeInteger(value) &&
-      value >= minimum,
-    path,
-  );
-}
-function list(value: unknown, path: string): asserts value is unknown[] {
-  requireValue(Array.isArray(value), path);
-}
-function timestamp(value: unknown, path: string): asserts value is string {
-  text(value, path);
-  requireValue(Number.isFinite(Date.parse(value)), path);
-}
-function unique(values: string[], path: string) {
-  requireValue(
-    new Set(values).size === values.length,
-    `${path} contains duplicate keys`,
-  );
-}
-function lot(value: unknown, path: string, includeKey: boolean) {
-  const item = record(value, path);
-  if (includeKey) text(item.key, `${path}.key`);
-  for (const field of ['sku', 'label', 'species', 'size', 'location'])
-    text(item[field], `${path}.${field}`);
-  requireValue(item.kind === 'raw' || item.kind === 'finished', `${path}.kind`);
-  integer(item.quantity, `${path}.quantity`, includeKey ? 0 : 1);
-}
-
-export function validateCommand(value: unknown): asserts value is Command {
-  const command = record(value, 'command');
-  switch (command.type) {
-    case 'quality.start':
-    case 'quality.update':
-    case 'quality.sign':
-      try {
-        validateQualityCommand(command);
-      } catch {
-        throw new Error('Invalid snapshot: quality command');
-      }
-      break;
-    case 'begin':
-    case 'finishPicking':
-    case 'dispatch':
-      text(command.jobKey, 'command.jobKey');
-      break;
-    case 'count':
-      text(command.jobKey, 'command.jobKey');
-      text(command.lineKey, 'command.lineKey');
-      integer(command.quantity, 'command.quantity');
-      text(command.note, 'command.note', true);
-      break;
-    case 'pack':
-      text(command.jobKey, 'command.jobKey');
-      text(command.label, 'command.label');
-      integer(command.massGrams, 'command.massGrams', 1);
-      break;
-    case 'receive':
-      lot(command.lot, 'command.lot', false);
-      break;
-    case 'adjust':
-      text(command.lotKey, 'command.lotKey');
-      integer(command.quantity, 'command.quantity');
-      text(command.reason, 'command.reason');
-      break;
-    default:
-      throw new Error('Invalid snapshot: unknown command type');
-  }
-}
-
-export function validateEnvelope(value: unknown): asserts value is Envelope {
-  const item = record(value, 'outbox item');
-  text(item.key, 'outbox.key');
-  integer(item.baseRevision, 'outbox.baseRevision');
-  integer(item.revision, 'outbox.revision', 1);
-  requireValue(
-    item.revision === item.baseRevision + 1,
-    'outbox revision sequence',
-  );
-  timestamp(item.at, 'outbox.at');
-  integer(item.attempts, 'outbox.attempts');
-  requireValue(
-    item.state === 'pending' || item.state === 'conflict',
-    'outbox.state',
-  );
-  validateCommand(item.command);
-}
+import type { Warehouse } from '../domain/types';
+import { validateInspection } from '../domain/quality/validation';
+import { validateEnvelope } from './commandCodec';
+import {
+  integer,
+  list,
+  record,
+  requireValue,
+  text,
+  timestamp,
+  unique,
+  validateLot,
+  type RecordValue,
+} from './schema';
 
 /** Decode persisted data only after checking every field used by the application. */
 export function decodeSnapshot(raw: string): Warehouse {
@@ -150,7 +47,7 @@ export function decodeSnapshot(raw: string): Warehouse {
   const activity = state.activity as unknown[];
   const outbox = state.outbox as unknown[];
   const applied = state.applied as unknown[];
-  stock.forEach((item, index) => lot(item, `stock[${index}]`, true));
+  stock.forEach((item, index) => validateLot(item, `stock[${index}]`, true));
   jobs.forEach((value, index) => {
     const item = record(value, `jobs[${index}]`);
     for (const field of ['key', 'reference', 'recipient', 'destination', 'due'])

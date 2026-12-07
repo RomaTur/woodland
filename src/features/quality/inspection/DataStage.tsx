@@ -1,14 +1,9 @@
+import type { DataStageProps } from './inspection.types';
 import React from 'react';
 import { Text, View } from 'react-native';
-import type {
-  CriterionId,
-  Inspection,
-  PhotoEvidence,
-} from '../../../quality/types';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { ui } from './styles';
 import { Button, DateField, Field, styles } from '../../../shared/ui';
-import type { Draft, DraftChange } from './draft';
 
 export function DataStage({
   item,
@@ -26,23 +21,7 @@ export function DataStage({
   removePhoto,
   profileDetails,
   toggleProfileDetails,
-}: {
-  item: Inspection;
-  draft: Draft;
-  set: DraftChange;
-  wide: boolean;
-  locked: boolean;
-  editable: boolean;
-  stale: boolean;
-  scan: string;
-  updateScan: (value: string) => void;
-  applyScan: () => void;
-  calendar: () => void;
-  photograph: (category: CriterionId, caption: string) => void;
-  removePhoto: (photo: PhotoEvidence) => void;
-  profileDetails: boolean;
-  toggleProfileDetails: () => void;
-}) {
+}: DataStageProps) {
   return (
     <View style={ui.section}>
       <View style={ui.workBlock}>

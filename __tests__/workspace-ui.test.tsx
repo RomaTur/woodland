@@ -2,12 +2,12 @@ import React from 'react';
 import { Alert } from 'react-native';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { Workspace } from '../src/app/navigation/Workspace';
-import { useWarehouse } from '../src/app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../src/state/warehouse/useWarehouse';
 import { createSeed } from '../src/domain/seed';
 import { execute } from '../src/domain/engine';
 import { Command } from '../src/domain/types';
 
-jest.mock('../src/app/warehouse/WarehouseProvider', () => ({ useWarehouse: jest.fn() }));
+jest.mock('../src/state/warehouse/useWarehouse', () => ({ useWarehouse: jest.fn() }));
 jest.mock('../src/features/session/AuthGate', () => ({
   useInspector: () => ({ name: 'Демо инспектор', lock: jest.fn() }),
 }));

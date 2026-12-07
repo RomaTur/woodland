@@ -1,13 +1,12 @@
+import type { ChecksStageProps } from './inspection.types';
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import type {
-  CriterionId,
-  Inspection,
-  PhotoEvidence,
-} from '../../../quality/types';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { ui } from './styles';
-import { CRITERIA, INSPECTION_SECTIONS } from '../../../quality/catalogue';
+import {
+  CRITERIA,
+  INSPECTION_SECTIONS,
+} from '../../../domain/quality/catalogue';
 import { Button, ChoiceRow, palette, styles } from '../../../shared/ui';
 
 export function ChecksStage({
@@ -21,18 +20,7 @@ export function ChecksStage({
   openCriterion,
   photograph,
   removePhoto,
-}: {
-  item: Inspection;
-  checkSection: string;
-  setCheckSection: (section: string) => void;
-  editable: boolean;
-  locked: boolean;
-  stale: boolean;
-  assess: (criterion: CriterionId, verdict: 'pass' | 'fail') => void;
-  openCriterion: (criterion: CriterionId) => void;
-  photograph: (category: CriterionId, caption: string) => void;
-  removePhoto: (photo: PhotoEvidence) => void;
-}) {
+}: ChecksStageProps) {
   return (
     <View style={ui.section}>
       <ScrollView

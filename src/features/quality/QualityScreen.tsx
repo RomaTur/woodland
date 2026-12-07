@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BackHandler } from 'react-native';
-import { useWarehouse } from '../../app/warehouse/WarehouseProvider';
-import { subjectFingerprint } from '../../quality/engine';
+import { useWarehouse } from '../../state/warehouse/useWarehouse';
+import { subjectFingerprint } from '../../domain/quality/subject';
 import { useInspector } from '../session/AuthGate';
 import { DocumentCard } from './components/DocumentCard';
 import { QualityRegister } from './components/QualityRegister';

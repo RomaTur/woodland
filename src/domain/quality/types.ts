@@ -1,3 +1,5 @@
+export type InspectionDecision = 'released' | 'hold';
+
 export type CriterionId =
   | 'identity'
   | 'cracks'
@@ -51,7 +53,7 @@ export type Inspection = InspectionFields & {
   updatedAt: string;
   profile: QualityProfile;
   subjectFingerprint: string;
-  status: 'draft' | 'released' | 'hold';
+  status: 'draft' | InspectionDecision;
   signedAt: string | null;
 };
 export type QualityCommand =
@@ -69,5 +71,5 @@ export type QualityCommand =
   | {
       type: 'quality.sign';
       inspectionKey: string;
-      decision: 'released' | 'hold';
+      decision: InspectionDecision;
     };

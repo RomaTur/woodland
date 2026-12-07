@@ -11,15 +11,16 @@ import {
   Modal,
   Platform,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Assessment, CriterionId } from '../../../quality/types';
-import { CRITERIA } from '../../../quality/catalogue';
+import { CRITERIA } from '../../../domain/quality/catalogue';
+import type { Assessment } from '../../../domain/quality/types';
 import { Button, ChoiceRow, Field, palette, styles } from '../../../shared/ui';
+import { modalStyles } from './CriterionModal.styles';
+import type { CriterionModalProps } from './CriterionModal.types';
 
 export function CriterionModal({
   id,
@@ -27,13 +28,7 @@ export function CriterionModal({
   busy,
   onClose,
   onSave,
-}: {
-  id: CriterionId;
-  value: Assessment;
-  busy: boolean;
-  onClose: () => void;
-  onSave: (value: Assessment) => Promise<boolean>;
-}) {
+}: CriterionModalProps) {
   const criterion = CRITERIA.find(item => item.id === id)!;
   const { width } = useWindowDimensions();
   const compact = width < 600;
@@ -207,11 +202,8 @@ export function CriterionModal({
                 style={[
                   styles.input,
                   modalStyles.commentInput,
-                  commentFocused && { borderColor: palette.accent },
-                  locked && {
-                    backgroundColor: palette.paper,
-                    color: palette.muted,
-                  },
+                  commentFocused && modalStyles.commentFocused,
+                  locked && modalStyles.commentLocked,
                 ]}
                 onFocus={() => {
                   setCommentFocused(true);
@@ -298,61 +290,3 @@ function KeyboardSafeArea({
     </SafeAreaView>
   );
 }
-
-const modalStyles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: palette.scrim },
-  avoider: { flex: 1 },
-  overlay: {
-    flex: 1,
-    padding: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheet: {
-    width: '100%',
-    maxWidth: 544,
-    height: 500,
-    maxHeight: '100%',
-    flexShrink: 1,
-    backgroundColor: palette.white,
-    borderRadius: 8,
-    paddingHorizontal: 32,
-    paddingVertical: 24,
-    gap: 8,
-  },
-  compactSheet: { paddingHorizontal: 24, paddingVertical: 16 },
-  shortSheet: { paddingVertical: 8, gap: 4 },
-  hidden: { display: 'none' },
-  header: { flexShrink: 0 },
-  title: {
-    fontSize: 20,
-    lineHeight: 24,
-    fontWeight: '600',
-    color: palette.ink,
-  },
-  verdicts: { flexDirection: 'row', gap: 12, marginTop: 4 },
-  verdictAction: { flex: 1, minWidth: 0 },
-  notes: { flex: 1, minHeight: 0 },
-  notesContent: { paddingBottom: 4 },
-  empty: { paddingVertical: 16 },
-  comment: { flexShrink: 0 },
-  commentInput: {
-    height: 66,
-    minHeight: 66,
-    paddingVertical: 8,
-    lineHeight: 24,
-    textAlignVertical: 'top',
-  },
-  footer: {
-    flexShrink: 0,
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 12,
-    paddingTop: 8,
-  },
-  footerAction: { flex: 1 },
-  shortFooter: { paddingTop: 0 },
-  editingFooter: { marginTop: 'auto' },
-});

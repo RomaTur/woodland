@@ -2,18 +2,18 @@ import React from 'react';
 import { Alert, BackHandler, Modal, ScrollView } from 'react-native';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { InspectionEditor } from '../src/features/quality/inspection/InspectionEditor';
-import { useWarehouse } from '../src/app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../src/state/warehouse/useWarehouse';
 import { device } from '../src/device/native';
 import { createSeed } from '../src/domain/seed';
 import { execute } from '../src/domain/engine';
-import { CRITERIA } from '../src/quality/catalogue';
+import { CRITERIA } from '../src/domain/quality/catalogue';
 import { Command } from '../src/domain/types';
 import { CriterionModal } from '../src/features/quality/components/CriterionModal';
 jest.mock(
   'react-native-safe-area-context',
   () => require('react-native-safe-area-context/jest/mock').default,
 );
-jest.mock('../src/app/warehouse/WarehouseProvider', () => ({ useWarehouse: jest.fn() }));
+jest.mock('../src/state/warehouse/useWarehouse', () => ({ useWarehouse: jest.fn() }));
 jest.mock('../src/device/native', () => ({
   device: {
     capturePhoto: jest.fn(),

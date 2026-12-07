@@ -1,9 +1,9 @@
 import { execute } from '../src/domain/engine';
 import { createSeed } from '../src/domain/seed';
 import type { Command, Warehouse } from '../src/domain/types';
-import type { QualityCommand } from '../src/quality/types';
-import { decodeSnapshot } from '../src/data/validation';
-import type { Inspection, InspectionFields } from '../src/quality/types';
+import type { QualityCommand } from '../src/domain/quality/types';
+import { decodeSnapshot } from '../src/data/snapshotCodec';
+import type { Inspection, InspectionFields } from '../src/domain/quality/types';
 
 const ids = [
   'identity',

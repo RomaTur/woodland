@@ -1,7 +1,7 @@
 import { execute, reservedQuantity } from '../src/domain/engine';
 import { createSeed } from '../src/domain/seed';
 import type { Command, StockLot, Warehouse } from '../src/domain/types';
-import type { InspectionFields } from '../src/quality/types';
+import type { InspectionFields } from '../src/domain/quality/types';
 
 const at = '2026-11-16T09:00:00.000Z';
 const jobKey = 'job-101';

@@ -1,8 +1,8 @@
+import type { PhotoCategoryDialogProps } from './inspection.types';
 import React from 'react';
 import { Modal, ScrollView, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { CRITERIA } from '../../../quality/catalogue';
-import type { CriterionId } from '../../../quality/types';
+import { CRITERIA } from '../../../domain/quality/catalogue';
 import { Button, styles } from '../../../shared/ui';
 import { ui } from './styles';
 
@@ -11,12 +11,7 @@ export function PhotoCategoryDialog({
   wide,
   onSelect,
   onClose,
-}: {
-  category: CriterionId;
-  wide: boolean;
-  onSelect: (criterion: CriterionId) => void;
-  onClose: () => void;
-}) {
+}: PhotoCategoryDialogProps) {
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <SafeAreaProvider>

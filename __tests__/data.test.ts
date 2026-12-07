@@ -1,6 +1,6 @@
 import { WarehouseController } from '../src/data/controller';
 import { LocalSyncSimulator } from '../src/data/simulator';
-import { decodeSnapshot } from '../src/data/validation';
+import { decodeSnapshot } from '../src/data/snapshotCodec';
 import type {
   Command,
   Envelope,

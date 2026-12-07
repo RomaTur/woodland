@@ -4,7 +4,8 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AuthGate } from '../features/session/AuthGate';
 import { Notice, palette, styles } from '../shared/ui';
 import { Workspace } from './navigation/Workspace';
-import { WarehouseProvider } from './warehouse/WarehouseProvider';
+import { WarehouseProvider } from '../state/warehouse/WarehouseProvider';
+import { controller } from './warehouseRuntime';
 
 export default function App() {
   const [error, setError] = useState('');
@@ -31,7 +32,7 @@ export default function App() {
           </View>
         ) : (
           <AuthGate>
-            <WarehouseProvider onLoadError={onLoadError}>
+            <WarehouseProvider runtime={controller} onLoadError={onLoadError}>
               <Workspace />
             </WarehouseProvider>
           </AuthGate>

@@ -4,7 +4,7 @@ import type { CriterionId } from './types';
 export const CRITERIA: {
   id: CriterionId;
   group: string;
-  section: string;
+  section: ChecklistSection;
   title: string;
   hint: string;
   reasons: string[];
@@ -123,3 +123,5 @@ export const INSPECTION_SECTIONS = [
   { id: 'finish', title: 'Обработка' },
   { id: 'pack', title: 'Упаковка' },
 ] as const;
+
+export type ChecklistSection = (typeof INSPECTION_SECTIONS)[number]['id'];
