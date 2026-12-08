@@ -1,8 +1,8 @@
+import type { InspectionFooterProps } from './inspection.types';
 import React from 'react';
 import { Text, View } from 'react-native';
-import { CRITERIA } from '../../../quality/catalogue';
+import { CRITERIA } from '../../../domain/quality/catalogue';
 import { Button, styles } from '../../../shared/ui';
-import type { Step } from './stages';
 import { ui } from './styles';
 
 export function InspectionFooter({
@@ -24,26 +24,7 @@ export function InspectionFooter({
   printReport,
   shareReport,
   exportPdf,
-}: {
-  step: Step;
-  editable: boolean;
-  locked: boolean;
-  dirty: boolean;
-  done: number;
-  stale: boolean;
-  photoCount: number;
-  unsaved: boolean;
-  issueCount: number;
-  pdf: boolean;
-  save: () => void;
-  changeStep: (step: Step) => void;
-  photograph: () => void;
-  sign: (decision: 'released' | 'hold') => void;
-  openReport: () => void;
-  printReport: () => void;
-  shareReport: () => void;
-  exportPdf: () => void;
-}) {
+}: InspectionFooterProps) {
   return (
     <View testID="inspection-footer" style={ui.footer}>
       {step === 'data' && (

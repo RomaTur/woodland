@@ -6,7 +6,13 @@ import type {
   StockLot,
   Warehouse,
 } from './types';
-import { latestRelease, transitionQuality } from '../quality/engine';
+import {
+  allocateFinishedLots,
+  pickedQuantitiesBySku,
+  sameLotProduct,
+} from './lots';
+import { dispatchQualityIssue } from './quality/eligibility';
+import { transitionQuality } from './quality/engine';
 
 function text(value: string, name: string): string {
   if (typeof value !== 'string' || !value.trim()) {
@@ -135,10 +141,14 @@ export function execute(
       location: text(input.location, 'Место хранения'),
       quantity: whole(input.quantity, 'Количество', 1),
     };
-    if (stock.some(existing => existing.sku === lot.sku)) {
+    const product = stock.find(existing => existing.sku === lot.sku);
+    if (product && !sameLotProduct(product, lot)) {
       throw new Error(
-        'Артикул уже существует. Для изменения его остатка используйте пересчёт.',
+        'Для этого артикула укажите тот же вид, наименование, породу и размеры.',
       );
+    }
+    if (lot.kind === 'finished') {
+      whole(stockQuantity(state, lot.sku) + lot.quantity, 'Остаток артикула');
     }
     subjectKey = `lot-${key}`;
     if (stock.some(existing => existing.key === subjectKey)) {
@@ -157,12 +167,14 @@ export function execute(
     const lot = stock[index];
     const quantity = whole(command.quantity, 'Количество');
     const reason = text(command.reason, 'Причина пересчёта');
-    if (
-      lot.kind === 'finished' &&
-      stockQuantity(state, lot.sku) - lot.quantity + quantity <
-        reservedQuantity(state, lot.sku)
-    ) {
-      throw new Error('Остаток нельзя уменьшить ниже количества в резерве.');
+    if (lot.kind === 'finished') {
+      const total = whole(
+        stockQuantity(state, lot.sku) - lot.quantity + quantity,
+        'Остаток артикула',
+      );
+      if (total < reservedQuantity(state, lot.sku)) {
+        throw new Error('Остаток нельзя уменьшить ниже количества в резерве.');
+      }
     }
     stock = stock.map((item, itemIndex) =>
       itemIndex === index ? { ...item, quantity } : item,
@@ -244,20 +256,19 @@ export function execute(
       case 'dispatch': {
         requireStage(job, 'ready');
         requireCompletePicking(job);
-        if (!latestRelease(state, job)) {
-          throw new Error(
-            'Отгрузка требует актуального допуска контроля качества.',
-          );
+        const demand = pickedQuantitiesBySku(job);
+        const allocations = [
+          ...allocateFinishedLots(stock, demand).values(),
+        ].flat();
+        const qualityIssue = dispatchQualityIssue(state, job, allocations);
+        if (qualityIssue) {
+          throw new Error(qualityIssue);
         }
         if (!job.parcel) {
           throw new Error('Сначала заполните данные упаковки.');
         }
         text(job.parcel.label, 'Маркировка упаковки');
         whole(job.parcel.massGrams, 'Масса в граммах', 1);
-        const demand = new Map<string, number>();
-        for (const line of job.lines) {
-          demand.set(line.sku, sum([demand.get(line.sku) ?? 0, line.picked]));
-        }
         // Check every product before producing any stock debit, including other jobs' reserves.
         for (const [sku, amount] of demand) {
           const available = stockQuantity(state, sku);
@@ -267,18 +278,19 @@ export function execute(
             );
           }
         }
+        const debits = new Map(
+          allocations.map(({ lot, quantity }) => [lot.key, quantity]),
+        );
         stock = stock.map(lot => {
-          const remaining =
-            lot.kind === 'finished' ? demand.get(lot.sku) ?? 0 : 0;
-          const debit = Math.min(lot.quantity, remaining);
-          if (debit === 0) {
-            return lot;
-          }
-          demand.set(lot.sku, remaining - debit);
-          return { ...lot, quantity: lot.quantity - debit };
+          const debit = debits.get(lot.key);
+          return debit ? { ...lot, quantity: lot.quantity - debit } : lot;
         });
         next.stage = 'dispatched';
         next.dispatchedAt = at;
+        next.dispatchedLots = allocations.map(({ lot, quantity }) => ({
+          lotKey: lot.key,
+          quantity,
+        }));
         normalized = { ...command };
         description = `${job.reference} · Отгружено ${sum(
           job.lines.map(line => line.picked),

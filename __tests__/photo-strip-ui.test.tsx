@@ -2,7 +2,7 @@ import React from 'react';
 import { Alert, Image } from 'react-native';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { PhotoStrip } from '../src/features/quality/components/PhotoStrip';
-import type { PhotoEvidence } from '../src/quality/types';
+import type { PhotoEvidence } from '../src/domain/quality/types';
 
 jest.mock(
   'react-native-safe-area-context',

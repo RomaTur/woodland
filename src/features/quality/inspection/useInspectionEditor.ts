@@ -1,35 +1,34 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert, BackHandler } from 'react-native';
-import { useWarehouse } from '../../../app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../../../state/warehouse/useWarehouse';
 import { device } from '../../../device/native';
 import { KeyboardScanner } from '../../../device/scanner';
-import type { PdfAsset } from '../../../device/types';
-import { CRITERIA } from '../../../quality/catalogue';
+import { CRITERIA } from '../../../domain/quality/catalogue';
+import {
+  subjectFingerprint,
+  subjectQuantity,
+} from '../../../domain/quality/subject';
 import {
   inspectionDataIssues,
   inspectionIssues,
-  subjectFingerprint,
-  subjectQuantity,
-} from '../../../quality/engine';
-import { toNativeReport } from '../../../quality/report';
+} from '../../../domain/quality/eligibility';
 import type {
   Assessment,
   CriterionId,
-  Inspection,
-  PhotoEvidence,
-} from '../../../quality/types';
+  InspectionFields,
+  InspectionDecision,
+} from '../../../domain/quality/types';
 import { draftPatch, toDraft, type Draft, type DraftChange } from './draft';
 import { stages, type Step } from './stages';
+import type { InspectionEditorProps } from './inspection.types';
+import { useInspectionFiles } from './useInspectionFiles';
+import { useInspectionOperation } from './useInspectionOperation';
 
 export function useInspectionEditor({
   inspection: item,
   onBack,
   onDirty,
-}: {
-  inspection: Inspection;
-  onBack: () => void;
-  onDirty: (value: boolean) => void;
-}) {
+}: InspectionEditorProps) {
   const { state, run, busy } = useWarehouse();
   const [step, setStep] = useState<Step>(
     item.status === 'draft' ? 'data' : 'decision',
@@ -37,15 +36,25 @@ export function useInspectionEditor({
   const [draft, setDraft] = useState<Draft>(() => toDraft(item));
   const [modal, setModal] = useState<CriterionId | null>(null);
   const [proposedVerdict, setProposedVerdict] = useState<'fail' | undefined>();
-  const [category, setCategory] = useState<CriterionId>('identity');
-  const [categoryPicker, setCategoryPicker] = useState(false);
-  const [caption, setCaption] = useState('');
-  const [operation, setOperation] = useState(false);
-  const operationRef = useRef(false);
-  const [message, setMessage] = useState('');
-  const [pdf, setPdf] = useState<PdfAsset | null>(null);
   const [scan, setScan] = useState('');
+  const { locked, operationRef, feedback, setFeedback, setMessage, perform } =
+    useInspectionOperation(busy);
+  const editable = item.status === 'draft';
+  const stale =
+    item.subjectFingerprint !==
+    subjectFingerprint(state, item.subjectKind, item.subjectKey);
+  const patchInspection = (patch: Partial<InspectionFields>) =>
+    run({ type: 'quality.update', inspectionKey: item.key, patch });
+  const files = useInspectionFiles({
+    item,
+    stale,
+    editable,
+    perform,
+    patchInspection,
+    setMessage,
+  });
   const scanner = useMemo(() => new KeyboardScanner(), []);
+  const { setCaption } = files;
   useEffect(
     () =>
       scanner.subscribe(code => {
@@ -53,19 +62,14 @@ export function useInspectionEditor({
         setScan('');
         setMessage('Маркировка добавлена. Сохраните данные.');
       }),
-    [scanner],
+    [scanner, setMessage],
   );
   const dirty = JSON.stringify(draft) !== JSON.stringify(toDraft(item));
-  const unsaved = dirty || !!scan.trim() || !!caption.trim();
+  const unsaved = dirty || !!scan.trim() || !!files.caption.trim();
   useEffect(() => {
     onDirty(unsaved);
     return () => onDirty(false);
   }, [unsaved, onDirty]);
-  const locked = busy || operation;
-  const editable = item.status === 'draft';
-  const stale =
-    item.subjectFingerprint !==
-    subjectFingerprint(state, item.subjectKind, item.subjectKey);
   const done = CRITERIA.filter(
     c => item.checks[c.id].verdict !== 'pending',
   ).length;
@@ -102,13 +106,13 @@ export function useInspectionEditor({
         },
       ]);
     },
-    [busy, unsaved, item],
+    [busy, unsaved, item, operationRef, setCaption],
   );
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        if (busy || operationRef.current || modal || categoryPicker)
+        if (busy || operationRef.current || modal || files.categoryPicker)
           return true;
         const previous = stages[stages.findIndex(([key]) => key === step) - 1];
         leave(previous ? () => setStep(previous[0]) : onBack);
@@ -116,35 +120,16 @@ export function useInspectionEditor({
       },
     );
     return () => subscription.remove();
-  }, [busy, categoryPicker, leave, modal, onBack, step]);
+  }, [busy, files.categoryPicker, leave, modal, onBack, operationRef, step]);
 
-  async function perform(action: () => Promise<void>) {
-    if (busy || operationRef.current) return;
-    operationRef.current = true;
-    setOperation(true);
-    setMessage('');
-    try {
-      await action();
-    } catch (e) {
-      setMessage(
-        e instanceof Error
-          ? e.message
-          : 'Не удалось выполнить действие. Повторите попытку.',
-      );
-    } finally {
-      operationRef.current = false;
-      setOperation(false);
-    }
-  }
   const save = () =>
     perform(async () => {
       const patch = draftPatch(draft);
-      if (
-        await run({ type: 'quality.update', inspectionKey: item.key, patch })
-      ) {
+      setFeedback({ kind: 'saving', text: 'Сохраняем данные…' });
+      if (await patchInspection(patch)) {
         setDraft(toDraft({ ...item, ...patch }));
-        setMessage('Данные сохранены на планшете.');
-      }
+        setFeedback({ kind: 'saved', text: 'Данные сохранены на планшете.' });
+      } else setMessage('');
     });
   const changeStep = (value: Step) => {
     if (locked || operationRef.current) return;
@@ -153,47 +138,6 @@ export function useInspectionEditor({
       setMessage('');
     } else setMessage('Сохраните данные перед переходом к другому шагу.');
   };
-  const photograph = (target: CriterionId = category, description = caption) =>
-    perform(async () => {
-      if (stale || item.photos.length >= 20 || !editable) return;
-      const photo = await device.capturePhoto();
-      if (!photo) {
-        setMessage('Съёмка отменена.');
-        return;
-      }
-      if (
-        await run({
-          type: 'quality.update',
-          inspectionKey: item.key,
-          patch: {
-            photos: [
-              ...item.photos,
-              {
-                fileName: photo.fileName,
-                uri: photo.uri,
-                category: target,
-                caption: description.trim(),
-                capturedAt: new Date().toISOString(),
-              },
-            ],
-          },
-        })
-      ) {
-        if (description === caption) setCaption('');
-        setMessage('Фотография добавлена.');
-      }
-    });
-  const removePhoto = (photo: PhotoEvidence) =>
-    perform(async () => {
-      if (!editable || stale) return;
-      await run({
-        type: 'quality.update',
-        inspectionKey: item.key,
-        patch: {
-          photos: item.photos.filter(p => p.fileName !== photo.fileName),
-        },
-      });
-    });
   const assess = (id: CriterionId, verdict: 'pass' | 'fail') => {
     if (verdict === 'fail') {
       setProposedVerdict('fail');
@@ -207,10 +151,8 @@ export function useInspectionEditor({
       return;
     }
     return perform(async () => {
-      await run({
-        type: 'quality.update',
-        inspectionKey: item.key,
-        patch: { checks: { ...item.checks, [id]: { ...current, verdict } } },
+      await patchInspection({
+        checks: { ...item.checks, [id]: { ...current, verdict } },
       });
     });
   };
@@ -221,11 +163,7 @@ export function useInspectionEditor({
       );
       if (date) setDraft(current => ({ ...current, processedOn: date }));
     });
-  const exportPdf = () =>
-    perform(async () => {
-      setPdf(await device.createPdf(JSON.stringify(toNativeReport(item))));
-    });
-  const sign = (decision: 'released' | 'hold') =>
+  const sign = (decision: InspectionDecision) =>
     perform(async () => {
       if (
         unsaved ||
@@ -256,11 +194,7 @@ export function useInspectionEditor({
   };
   const saveCriterion = (value: Assessment) => {
     if (!modal) return Promise.resolve(false);
-    return run({
-      type: 'quality.update',
-      inspectionKey: item.key,
-      patch: { checks: { ...item.checks, [modal]: value } },
-    });
+    return patchInspection({ checks: { ...item.checks, [modal]: value } });
   };
   const criterion = modal
     ? {
@@ -283,34 +217,18 @@ export function useInspectionEditor({
     completeStages,
     material,
     quantity: subjectQuantity(state, item.subjectKind, item.subjectKey),
-    message,
+    feedback,
     dirty,
     unsaved,
     save,
-    photograph,
-    removePhoto,
+    ...files,
     assess,
     calendar,
     sign,
-    pdf,
-    exportPdf,
-    openReport: () => pdf && perform(() => device.openReport(pdf.fileName)),
-    printReport: () => pdf && perform(() => device.printReport(pdf.fileName)),
-    shareReport: () => pdf && perform(() => device.shareReport(pdf.fileName)),
     leave: () => leave(onBack),
     scan,
     updateScan,
     applyScan,
-    caption,
-    setCaption,
-    category,
-    categoryPicker,
-    openCategoryPicker: () => setCategoryPicker(true),
-    closeCategoryPicker: () => setCategoryPicker(false),
-    selectCategory: (value: CriterionId) => {
-      setCategory(value);
-      setCategoryPicker(false);
-    },
     criterion,
     openCriterion,
     saveCriterion,

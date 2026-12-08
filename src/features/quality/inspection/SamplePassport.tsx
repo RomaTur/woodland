@@ -1,15 +1,9 @@
+import type { SamplePassportProps } from './inspection.types';
 import React from 'react';
 import { ScrollView, Text } from 'react-native';
-import type { Inspection } from '../../../quality/types';
 import { ui } from './styles';
 
-export function SamplePassport({
-  item,
-  material,
-}: {
-  item: Inspection;
-  material: string;
-}) {
+export function SamplePassport({ item, material }: SamplePassportProps) {
   return (
     <ScrollView
       testID="inspection-passport-scroll"

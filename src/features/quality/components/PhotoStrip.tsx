@@ -1,19 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import {
   Alert,
   Image,
   Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import type { PhotoEvidence } from '../../../quality/types';
-import { CRITERIA } from '../../../quality/catalogue';
+import type { PhotoEvidence } from '../../../domain/quality/types';
+import { CRITERIA } from '../../../domain/quality/catalogue';
 import { palette, styles } from '../../../shared/ui';
 import { Icon } from '../../../shared/ui/Icon';
+import { photoStyles } from './PhotoStrip.styles';
+import type { PhotoStripProps } from './PhotoStrip.types';
+
+const photoEntrance = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
 
 export function PhotoStrip({
   photos,
@@ -23,18 +27,24 @@ export function PhotoStrip({
   canAdd = true,
   onAdd,
   onRemove,
-}: {
-  photos: PhotoEvidence[];
-  title?: string;
-  testID?: string;
-  disabled?: boolean;
-  canAdd?: boolean;
-  onAdd?: () => void;
-  onRemove?: (photo: PhotoEvidence) => void;
-}) {
+}: PhotoStripProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const selectedIndex = photos.findIndex(photo => photo.fileName === selected);
   const current = photos[selectedIndex];
+  const previousPhotos = useRef(photos);
+  const addedPhotoNames = new Set(
+    photos
+      .filter(
+        photo =>
+          !previousPhotos.current.some(
+            previous => previous.fileName === photo.fileName,
+          ),
+      )
+      .map(photo => photo.fileName),
+  );
+  useEffect(() => {
+    previousPhotos.current = photos;
+  }, [photos]);
   useEffect(() => {
     if (selected !== null && selectedIndex < 0) setSelected(null);
   }, [selected, selectedIndex]);
@@ -63,7 +73,13 @@ export function PhotoStrip({
         contentContainerStyle={photoStyles.thumbnails}
       >
         {photos.map((photo, index) => (
-          <View key={photo.fileName} style={photoStyles.thumbnailWrap}>
+          <Animated.View
+            key={photo.fileName}
+            style={photoStyles.thumbnailWrap}
+            entering={
+              addedPhotoNames.has(photo.fileName) ? photoEntrance : undefined
+            }
+          >
             <Pressable
               testID={testID + '-photo-' + index}
               accessibilityRole="button"
@@ -107,7 +123,7 @@ export function PhotoStrip({
                 </View>
               </Pressable>
             )}
-          </View>
+          </Animated.View>
         ))}
         {onAdd && (
           <Pressable
@@ -122,8 +138,8 @@ export function PhotoStrip({
             onPress={onAdd}
             style={({ pressed }) => [
               photoStyles.add,
-              pressed && { backgroundColor: palette.tint },
-              (disabled || !canAdd) && { opacity: 0.45 },
+              pressed && photoStyles.addPressed,
+              (disabled || !canAdd) && photoStyles.addDisabled,
             ]}
           >
             <Icon name="camera" />
@@ -234,99 +250,3 @@ function captureDate(value: string) {
     minute: '2-digit',
   });
 }
-
-const photoStyles = StyleSheet.create({
-  strip: { height: 100, flexGrow: 0 },
-  thumbnails: {
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 10,
-    paddingRight: 8,
-  },
-  // Reserve space for the 48dp remove target outside the photo's centre.
-  // On an 80dp wrapper that overlay intercepted a normal thumbnail tap.
-  thumbnailWrap: { width: 96, height: 80 },
-  thumbnailButton: {
-    width: 80,
-    height: 80,
-    borderRadius: 4,
-    overflow: 'hidden',
-    backgroundColor: palette.tint,
-  },
-  thumbnail: { width: 80, height: 80 },
-  remove: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    width: 48,
-    height: 48,
-    alignItems: 'flex-end',
-    justifyContent: 'flex-start',
-    padding: 4,
-  },
-  removeIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: palette.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: palette.line,
-  },
-  add: {
-    width: 80,
-    height: 80,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: palette.accent,
-    borderRadius: 4,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 6,
-  },
-  addText: { color: palette.accent, fontSize: 12, lineHeight: 16 },
-  preview: { flex: 1, backgroundColor: palette.darknav },
-  previewHeader: {
-    minHeight: 64,
-    paddingHorizontal: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  previewTitle: {
-    fontSize: 20,
-    lineHeight: 28,
-    fontWeight: '600',
-    color: palette.white,
-  },
-  previewImage: { flex: 1, minHeight: 0, width: '100%' },
-  previewFooter: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  previewAction: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  caption: { flex: 1, maxHeight: 100 },
-  captionContent: { gap: 4, alignItems: 'center' },
-  captionText: {
-    fontSize: 16,
-    lineHeight: 24,
-    color: palette.white,
-    textAlign: 'center',
-  },
-  metadata: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: palette.onDark,
-    textAlign: 'center',
-  },
-});

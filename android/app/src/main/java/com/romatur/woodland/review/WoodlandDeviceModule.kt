@@ -23,6 +23,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.bridge.WritableMap
 import java.io.File
@@ -83,8 +84,13 @@ class WoodlandDeviceModule(private val context: ReactApplicationContext) : React
   init {
     unlocked = false
     // A killed process cannot resume its JS Promise. Remove only our abandoned temp captures.
-    captures.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
-    photos.listFiles()?.filter { it.isFile && it.name.startsWith("import_") }?.forEach { it.delete() }
+    synchronized(captureDirectoryInitLock) {
+      if (!captureDirectoriesInitialized) {
+        captures.listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+        photos.listFiles()?.filter { it.isFile && it.name.startsWith("import_") }?.forEach { it.delete() }
+        captureDirectoriesInitialized = true
+      }
+    }
     context.addActivityEventListener(listener)
   }
 
@@ -215,6 +221,41 @@ class WoodlandDeviceModule(private val context: ReactApplicationContext) : React
     }
   }
 
+  @ReactMethod fun beginPhotoAttachment(fileName: String, promise: Promise) = run(promise) {
+    requireUnlocked()
+    photoStore.beginAttachment(requirePhotoName(fileName))
+    promise.resolve(null)
+  }
+
+  @ReactMethod fun finishPhotoCapture(fileName: String, attached: Boolean, promise: Promise) = run(promise) {
+    // A capture owned by this bridge can settle after the UI returns to the PIN screen.
+    photoStore.finishAttachment(requirePhotoName(fileName), attached)
+    promise.resolve(null)
+  }
+
+  @ReactMethod fun reconcilePhotos(retained: ReadableArray, promise: Promise) = run(promise) {
+    requireUnlocked()
+    photoStore.retainOnly(photoNames(retained))
+    promise.resolve(null)
+  }
+
+  @ReactMethod fun updatePhotoReferences(added: ReadableArray, removed: ReadableArray, promise: Promise) = run(promise) {
+    requireUnlocked()
+    photoStore.updateReferences(photoNames(added), photoNames(removed))
+    promise.resolve(null)
+  }
+
+  private fun photoNames(names: ReadableArray): Set<String> = buildSet {
+    for (index in 0 until names.size()) add(requirePhotoName(names.getString(index)))
+  }
+
+  private fun requirePhotoName(name: String?): String {
+    if (name == null || !DeviceRules.validPhotoName(name)) {
+      throw DeviceFailure("E_FILE", "Недопустимое имя вложения.")
+    }
+    return name
+  }
+
   private fun decodeBounded(file: File, maxDimension: Int = 2048): Bitmap {
     if (!file.isFile || file.length() !in 1..MAX_IMAGE_BYTES) throw DeviceFailure("E_PHOTO", "Фотография отсутствует или слишком велика.")
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -271,7 +312,7 @@ class WoodlandDeviceModule(private val context: ReactApplicationContext) : React
         if (rotated !== bitmap) bitmap.recycle()
         bitmap = rotated
       }
-      photoStore.write(target) { output ->
+      photoStore.write(target, awaitingAttachment = true) { output ->
         if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 88, output)) throw DeviceFailure("E_PHOTO", "Не удалось сохранить фотографию.")
       }
       // Encoding a new bitmap drops camera EXIF, GPS, thumbnails, and original filenames.
@@ -419,6 +460,7 @@ class WoodlandDeviceModule(private val context: ReactApplicationContext) : React
 
   override fun invalidate() {
     invalidated = true
+    photoStore.closeAttachments()
     unlocked = false
     context.removeActivityEventListener(listener)
     UiThreadUtil.runOnUiThread {
@@ -438,6 +480,8 @@ class WoodlandDeviceModule(private val context: ReactApplicationContext) : React
   companion object {
     @Volatile private var sessionUnlocked = false
     internal fun isSessionUnlocked() = sessionUnlocked
+    private val captureDirectoryInitLock = Any()
+    private var captureDirectoriesInitialized = false
     private const val CAMERA_REQUEST = 48021
     private const val MAX_IMAGE_BYTES = 64L * 1024 * 1024
   }

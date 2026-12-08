@@ -175,9 +175,13 @@ describe('Quality inspection on an Android tablet', () => {
     await navigate('jobs');
     await tap('job-job-101');
     await tap('dispatch-confirm');
-    await show('dispatch-receipt');
-    await expect(target('dispatch-receipt')).toBeVisible();
+    await waitFor(target('job-stage'))
+      .toHaveText('Отгружено')
+      .withTimeout(15000);
+    await target('workspace-scroll').scrollTo('top');
+    await expect(target('dispatch-receipt')).toExist();
     await expect(element(by.text('Передано 4 шт. · 4200 г'))).toBeVisible();
+    await expect(element(by.text('Списанные партии'))).toExist();
     await device.takeScreenshot('completed-dispatch');
   });
   it('records a defect with photo, signs a hold, exports PDF and reopens the report after PIN unlock', async () => {

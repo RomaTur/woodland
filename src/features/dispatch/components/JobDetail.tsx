@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
-import { useWarehouse } from '../../../app/warehouse/WarehouseProvider';
+import { useWarehouse } from '../../../state/warehouse/useWarehouse';
 import { stageLabel } from '../../../domain/stageLabel';
 import type { Job } from '../../../domain/types';
-import { latestRelease } from '../../../quality/engine';
+import {
+  allocateFinishedLots,
+  pickedQuantitiesBySku,
+} from '../../../domain/lots';
+import { dispatchQualityIssue } from '../../../domain/quality/eligibility';
 import {
   Button,
   Field,
@@ -31,6 +35,19 @@ export function JobDetail({
   const [dirty, setDirty] = useState<Record<string, boolean>>({});
   const total = job.lines.reduce((sum, l) => sum + l.requested, 0),
     picked = job.lines.reduce((sum, l) => sum + l.picked, 0);
+  const allocations =
+    job.stage === 'ready'
+      ? [
+          ...allocateFinishedLots(
+            state.stock,
+            pickedQuantitiesBySku(job),
+          ).values(),
+        ].flat()
+      : [];
+  const qualityIssue =
+    job.stage === 'ready'
+      ? dispatchQualityIssue(state, job, allocations)
+      : undefined;
   return (
     <View style={styles.section}>
       <Heading
@@ -183,10 +200,13 @@ export function JobDetail({
           <Text style={styles.muted}>
             Масса {job.parcel?.massGrams} г · {job.lines.length} позиции
           </Text>
+          {allocations.map(({ lot, quantity }) => (
+            <Text key={lot.key} style={styles.muted}>
+              {lot.sku} · {lot.key} · {lot.location} · {quantity} шт.
+            </Text>
+          ))}
           <Text style={styles.text}>
-            {latestRelease(state, job)
-              ? 'Контроль качества пройден. Допуск действителен.'
-              : 'Для отгрузки требуется действующее заключение контроля качества.'}
+            {qualityIssue ?? 'Контроль качества пройден. Допуск действителен.'}
           </Text>
           {onInspect && (
             <Button
@@ -198,7 +218,7 @@ export function JobDetail({
             </Button>
           )}
           <Button
-            disabled={!latestRelease(state, job)}
+            disabled={Boolean(qualityIssue)}
             testID="dispatch-confirm"
             busy={busy}
             onPress={() => {
@@ -217,8 +237,26 @@ export function JobDetail({
             Передано {picked} шт. · {job.parcel?.massGrams} г
           </Text>
           {job.lines.map(line => (
-            <SummaryLine key={line.key} line={line} actual />
+            <SummaryLine
+              key={line.key}
+              line={line}
+              actual
+              hideLocation={Boolean(job.dispatchedLots)}
+            />
           ))}
+          {job.dispatchedLots && (
+            <View>
+              <Text style={styles.heading}>Списанные партии</Text>
+              {job.dispatchedLots.map(({ lotKey, quantity }) => {
+                const lot = state.stock.find(item => item.key === lotKey);
+                return (
+                  <Text key={lotKey} style={styles.muted}>
+                    {lot?.sku} · {lotKey} · {lot?.location} · {quantity} шт.
+                  </Text>
+                );
+              })}
+            </View>
+          )}
           <View style={styles.line} />
           <Text style={styles.muted}>
             {job.dispatchedAt

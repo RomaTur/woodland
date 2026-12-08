@@ -1,13 +1,9 @@
+import type { PhotosStageProps } from './inspection.types';
 import React from 'react';
 import { Text, View } from 'react-native';
-import type {
-  CriterionId,
-  Inspection,
-  PhotoEvidence,
-} from '../../../quality/types';
 import { PhotoStrip } from '../components/PhotoStrip';
 import { ui } from './styles';
-import { CRITERIA } from '../../../quality/catalogue';
+import { CRITERIA } from '../../../domain/quality/catalogue';
 import { Button, Field, styles } from '../../../shared/ui';
 
 export function PhotosStage({
@@ -21,18 +17,7 @@ export function PhotosStage({
   setCaption,
   photograph,
   removePhoto,
-}: {
-  item: Inspection;
-  editable: boolean;
-  locked: boolean;
-  stale: boolean;
-  category: CriterionId;
-  openCategoryPicker: () => void;
-  caption: string;
-  setCaption: (value: string) => void;
-  photograph: (category: CriterionId, caption: string) => void;
-  removePhoto: (photo: PhotoEvidence) => void;
-}) {
+}: PhotosStageProps) {
   return (
     <View style={ui.section}>
       <View style={ui.workBlock}>

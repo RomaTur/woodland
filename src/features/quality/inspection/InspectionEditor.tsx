@@ -1,3 +1,4 @@
+import type { InspectionEditorProps } from './inspection.types';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -7,7 +8,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import type { Inspection } from '../../../quality/types';
+import type { ChecklistSection } from '../../../domain/quality/catalogue';
+import Animated, { FadeIn, ReduceMotion } from 'react-native-reanimated';
 import { Notice, styles } from '../../../shared/ui';
 import { CriterionModal } from '../components/CriterionModal';
 import { ChecksStage } from './ChecksStage';
@@ -22,19 +24,17 @@ import { SamplePassport } from './SamplePassport';
 import { ui } from './styles';
 import { useInspectionEditor } from './useInspectionEditor';
 
+const savedEntrance = FadeIn.duration(180).reduceMotion(ReduceMotion.System);
+
 export function InspectionEditor({
   inspection: item,
   onBack,
   onDirty,
-}: {
-  inspection: Inspection;
-  onBack: () => void;
-  onDirty: (value: boolean) => void;
-}) {
+}: InspectionEditorProps) {
   const editor = useInspectionEditor({ inspection: item, onBack, onDirty });
   const { width, height } = useWindowDimensions();
   const wide = width >= 800 && width > height;
-  const [checkSection, setCheckSection] = useState('trace');
+  const [checkSection, setCheckSection] = useState<ChecklistSection>('trace');
   const [profileDetails, setProfileDetails] = useState(false);
   const [reportDetails, setReportDetails] = useState(false);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -93,14 +93,24 @@ export function InspectionEditor({
                 }
               />
             )}
-            {!!editor.message && (
-              <Text
-                testID="inspection-message"
-                accessibilityRole="alert"
-                style={styles.text}
+            {!!editor.feedback.text && (
+              <Animated.View
+                key={editor.feedback.kind}
+                entering={
+                  editor.feedback.kind === 'saved' ? savedEntrance : undefined
+                }
               >
-                {editor.message}
-              </Text>
+                <Text
+                  testID="inspection-message"
+                  accessibilityRole={
+                    editor.feedback.kind === 'message' ? 'alert' : undefined
+                  }
+                  accessibilityLiveRegion="polite"
+                  style={styles.text}
+                >
+                  {editor.feedback.text}
+                </Text>
+              </Animated.View>
             )}
             {step === 'data' && (
               <DataStage

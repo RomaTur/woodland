@@ -1,13 +1,14 @@
 import React from 'react';
 import { Text, View } from 'react-native';
-import { useWarehouse } from '../../app/warehouse/WarehouseProvider';
+import { useWarehouseData } from '../../state/warehouse/useWarehouse';
 import { Button, Heading, Tag, palette, styles } from '../../shared/ui';
 import { stageLabel } from '../../domain/stageLabel';
 export function Overview({ go }: { go: (section: 'jobs' | 'stock') => void }) {
-  const { state } = useWarehouse();
-  const raw = state.stock.filter(l => l.kind === 'raw');
-  const finished = state.stock.filter(l => l.kind === 'finished');
-  const active = state.jobs.filter(j => j.stage !== 'dispatched');
+  const stock = useWarehouseData(snapshot => snapshot.stock);
+  const jobs = useWarehouseData(snapshot => snapshot.jobs);
+  const raw = stock.filter(l => l.kind === 'raw');
+  const finished = stock.filter(l => l.kind === 'finished');
+  const active = jobs.filter(j => j.stage !== 'dispatched');
   return (
     <View style={styles.section}>
       <Heading

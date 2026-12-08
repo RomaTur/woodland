@@ -1,4 +1,4 @@
-import type { NativeReportInput } from '../device/types';
+import type { NativeReportInput } from './report.types';
 import { CRITERIA } from './catalogue';
 import type { Assessment, Inspection } from './types';
 
@@ -11,11 +11,13 @@ const OWNED_PHOTO_NAME = /^photo_[a-f0-9-]{16,64}\.jpg$/;
 
 /** Text is drawn by the native PDF adapter, never interpreted as HTML. */
 function singleLine(value: string): string {
-  return value
-    // eslint-disable-next-line no-control-regex -- Printable text excludes control bytes.
-    .replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    value
+      // eslint-disable-next-line no-control-regex -- Printable text excludes control bytes.
+      .replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 function timestamp(value: string): string {
@@ -47,25 +49,55 @@ export function toNativeReport(inspection: Inspection): NativeReportInput {
   }
 
   const profile = inspection.profile;
-  const decision = inspection.status === 'released' ? 'Разрешено' : 'Приостановлено';
-  const notice = 'Применены учебные критерии и демонстрационные пределы; отчёт не подтверждает соответствие стандарту.';
+  const decision =
+    inspection.status === 'released' ? 'Разрешено' : 'Приостановлено';
+  const notice =
+    'Применены учебные критерии и демонстрационные пределы; отчёт не подтверждает соответствие стандарту.';
   const passport = [
-    {label: 'Номер проверки', value: singleLine(inspection.key)},
-    {label: 'Основание', value: singleLine(inspection.reference)},
-    {label: inspection.subjectKind === 'job' ? 'Заказ' : 'Материал', value: singleLine(inspection.title)},
-    {label: 'Инспектор', value: singleLine(inspection.inspector)},
-    {label: 'Начало проверки', value: timestamp(inspection.openedAt)},
-    {label: 'Подписано', value: timestamp(inspection.signedAt)},
-    {label: 'Проверенное количество', value: String(inspection.inspectedQuantity)},
-    {label: 'Маркировка', value: singleLine(inspection.marking) || 'не указана'},
-    {label: 'Дата обработки', value: singleLine(inspection.processedOn) || 'не указана'},
-    {label: 'Контрольный образец', value: singleLine(profile.label)},
+    { label: 'Номер проверки', value: singleLine(inspection.key) },
+    { label: 'Основание', value: singleLine(inspection.reference) },
+    {
+      label: inspection.subjectKind === 'job' ? 'Заказ' : 'Материал',
+      value: singleLine(inspection.title),
+    },
+    { label: 'Инспектор', value: singleLine(inspection.inspector) },
+    { label: 'Начало проверки', value: timestamp(inspection.openedAt) },
+    { label: 'Подписано', value: timestamp(inspection.signedAt) },
+    {
+      label: 'Проверенное количество',
+      value: String(inspection.inspectedQuantity),
+    },
+    {
+      label: 'Маркировка',
+      value: singleLine(inspection.marking) || 'не указана',
+    },
+    {
+      label: 'Дата обработки',
+      value: singleLine(inspection.processedOn) || 'не указана',
+    },
+    { label: 'Контрольный образец', value: singleLine(profile.label) },
   ];
   const measurements = [
-    {label: 'Влажность', measured: measured(inspection.moisture, '%'), expected: `${profile.moistureMin}–${profile.moistureMax} %`},
-    {label: 'Длина', measured: measured(inspection.length, 'мм'), expected: `${profile.nominalLength} мм ±${profile.tolerance} мм`},
-    {label: 'Ширина', measured: measured(inspection.width, 'мм'), expected: `${profile.nominalWidth} мм ±${profile.tolerance} мм`},
-    {label: 'Толщина', measured: measured(inspection.thickness, 'мм'), expected: `${profile.nominalThickness} мм ±${profile.tolerance} мм`},
+    {
+      label: 'Влажность',
+      measured: measured(inspection.moisture, '%'),
+      expected: `${profile.moistureMin}–${profile.moistureMax} %`,
+    },
+    {
+      label: 'Длина',
+      measured: measured(inspection.length, 'мм'),
+      expected: `${profile.nominalLength} мм ±${profile.tolerance} мм`,
+    },
+    {
+      label: 'Ширина',
+      measured: measured(inspection.width, 'мм'),
+      expected: `${profile.nominalWidth} мм ±${profile.tolerance} мм`,
+    },
+    {
+      label: 'Толщина',
+      measured: measured(inspection.thickness, 'мм'),
+      expected: `${profile.nominalThickness} мм ±${profile.tolerance} мм`,
+    },
   ];
   const criteria = CRITERIA.map(criterion => {
     const assessment = inspection.checks[criterion.id];
@@ -73,7 +105,9 @@ export function toNativeReport(inspection: Inspection): NativeReportInput {
       group: singleLine(criterion.group),
       title: singleLine(criterion.title),
       status: assessment.verdict,
-      findings: assessment.reasons.map(singleLine).filter(Boolean).join('; ') || 'не отмечены',
+      findings:
+        assessment.reasons.map(singleLine).filter(Boolean).join('; ') ||
+        'не отмечены',
       comment: singleLine(assessment.comment) || '—',
     };
   });
@@ -123,10 +157,7 @@ export function toNativeReport(inspection: Inspection): NativeReportInput {
       `Комментарий: ${singleLine(assessment.comment) || '—'}`,
     );
   }
-  lines.push(
-    `Заключение: ${singleLine(inspection.summary) || '—'}`,
-    notice,
-  );
+  lines.push(`Заключение: ${singleLine(inspection.summary) || '—'}`, notice);
 
   const photos = inspection.photos.map(photo => {
     // Comparing the entire match also rejects a trailing newline accepted by `$`.
@@ -153,7 +184,14 @@ export function toNativeReport(inspection: Inspection): NativeReportInput {
     title: `Отчёт о контроле качества — ${singleLine(inspection.reference)}`,
     lines,
     photos,
-    document: {passport, measurements, criteria, conclusion: singleLine(inspection.summary) || '—', decision, notice},
+    document: {
+      passport,
+      measurements,
+      criteria,
+      conclusion: singleLine(inspection.summary) || '—',
+      decision,
+      notice,
+    },
   };
 }
 
@@ -170,28 +208,60 @@ export function reportText(inspection: Inspection): string {
 
 /** Keep immutable signed documents inside the native renderer's bounded input contract. */
 export function assertReportFits(report: NativeReportInput): void {
-  const {document} = report;
+  const { document } = report;
   // Persisted signed inspections were validated against this exact envelope.
   // Structured rendering duplicates its text; that must not invalidate old signatures.
   const legacy = {
     title: report.title,
     lines: report.lines,
-    photos: report.photos.map(({fileName, caption}) => ({fileName, caption})),
+    photos: report.photos.map(({ fileName, caption }) => ({
+      fileName,
+      caption,
+    })),
   };
   if (
-    report.title.length < 1 || report.title.length > 200 ||
+    report.title.length < 1 ||
+    report.title.length > 200 ||
     report.lines.length > 400 ||
     report.lines.some(line => line.length > 4000) ||
     report.lines.reduce((total, line) => total + line.length, 0) > 100000 ||
     report.photos.length > 20 ||
-    report.photos.some(photo => photo.caption.length > 2000 || photo.group.length < 1 || photo.group.length > 120 || photo.fileName.match(OWNED_PHOTO_NAME)?.[0] !== photo.fileName) ||
-    document.passport.length < 1 || document.passport.length > 20 ||
-    document.passport.some(row => row.label.length < 1 || row.label.length > 120 || row.value.length > 4000) ||
+    report.photos.some(
+      photo =>
+        photo.caption.length > 2000 ||
+        photo.group.length < 1 ||
+        photo.group.length > 120 ||
+        photo.fileName.match(OWNED_PHOTO_NAME)?.[0] !== photo.fileName,
+    ) ||
+    document.passport.length < 1 ||
+    document.passport.length > 20 ||
+    document.passport.some(
+      row =>
+        row.label.length < 1 ||
+        row.label.length > 120 ||
+        row.value.length > 4000,
+    ) ||
     document.measurements.length !== 4 ||
-    document.measurements.some(row => row.label.length < 1 || row.label.length > 120 || row.measured.length > 500 || row.expected.length > 500) ||
+    document.measurements.some(
+      row =>
+        row.label.length < 1 ||
+        row.label.length > 120 ||
+        row.measured.length > 500 ||
+        row.expected.length > 500,
+    ) ||
     document.criteria.length !== 8 ||
-    document.criteria.some(row => row.group.length < 1 || row.group.length > 120 || row.title.length < 1 || row.title.length > 120 || !['pending', 'pass', 'fail'].includes(row.status) || row.findings.length > 4000 || row.comment.length > 4000) ||
-    document.conclusion.length > 4000 || document.notice.length > 500 ||
+    document.criteria.some(
+      row =>
+        row.group.length < 1 ||
+        row.group.length > 120 ||
+        row.title.length < 1 ||
+        row.title.length > 120 ||
+        !['pending', 'pass', 'fail'].includes(row.status) ||
+        row.findings.length > 4000 ||
+        row.comment.length > 4000,
+    ) ||
+    document.conclusion.length > 4000 ||
+    document.notice.length > 500 ||
     !['Разрешено', 'Приостановлено'].includes(document.decision) ||
     JSON.stringify(legacy).length > 200000 ||
     // At most a second copy of legacy text, plus bounded labels/keys/group metadata.

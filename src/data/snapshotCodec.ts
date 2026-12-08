@@ -1,120 +1,18 @@
-import type { Command, Envelope, Warehouse } from '../domain/types';
-import { validateInspection, validateQualityCommand } from '../quality/engine';
-
-type RecordValue = Record<string, unknown>;
-
-function requireValue(condition: unknown, path: string): asserts condition {
-  if (!condition) throw new Error(`Invalid snapshot: ${path}`);
-}
-function record(value: unknown, path: string): RecordValue {
-  requireValue(
-    typeof value === 'object' && value !== null && !Array.isArray(value),
-    path,
-  );
-  return value as RecordValue;
-}
-function text(
-  value: unknown,
-  path: string,
-  empty = false,
-): asserts value is string {
-  requireValue(
-    typeof value === 'string' && (empty || value.trim().length > 0),
-    path,
-  );
-}
-function integer(
-  value: unknown,
-  path: string,
-  minimum = 0,
-): asserts value is number {
-  requireValue(
-    typeof value === 'number' &&
-      Number.isSafeInteger(value) &&
-      value >= minimum,
-    path,
-  );
-}
-function list(value: unknown, path: string): asserts value is unknown[] {
-  requireValue(Array.isArray(value), path);
-}
-function timestamp(value: unknown, path: string): asserts value is string {
-  text(value, path);
-  requireValue(Number.isFinite(Date.parse(value)), path);
-}
-function unique(values: string[], path: string) {
-  requireValue(
-    new Set(values).size === values.length,
-    `${path} contains duplicate keys`,
-  );
-}
-function lot(value: unknown, path: string, includeKey: boolean) {
-  const item = record(value, path);
-  if (includeKey) text(item.key, `${path}.key`);
-  for (const field of ['sku', 'label', 'species', 'size', 'location'])
-    text(item[field], `${path}.${field}`);
-  requireValue(item.kind === 'raw' || item.kind === 'finished', `${path}.kind`);
-  integer(item.quantity, `${path}.quantity`, includeKey ? 0 : 1);
-}
-
-export function validateCommand(value: unknown): asserts value is Command {
-  const command = record(value, 'command');
-  switch (command.type) {
-    case 'quality.start':
-    case 'quality.update':
-    case 'quality.sign':
-      try {
-        validateQualityCommand(command);
-      } catch {
-        throw new Error('Invalid snapshot: quality command');
-      }
-      break;
-    case 'begin':
-    case 'finishPicking':
-    case 'dispatch':
-      text(command.jobKey, 'command.jobKey');
-      break;
-    case 'count':
-      text(command.jobKey, 'command.jobKey');
-      text(command.lineKey, 'command.lineKey');
-      integer(command.quantity, 'command.quantity');
-      text(command.note, 'command.note', true);
-      break;
-    case 'pack':
-      text(command.jobKey, 'command.jobKey');
-      text(command.label, 'command.label');
-      integer(command.massGrams, 'command.massGrams', 1);
-      break;
-    case 'receive':
-      lot(command.lot, 'command.lot', false);
-      break;
-    case 'adjust':
-      text(command.lotKey, 'command.lotKey');
-      integer(command.quantity, 'command.quantity');
-      text(command.reason, 'command.reason');
-      break;
-    default:
-      throw new Error('Invalid snapshot: unknown command type');
-  }
-}
-
-export function validateEnvelope(value: unknown): asserts value is Envelope {
-  const item = record(value, 'outbox item');
-  text(item.key, 'outbox.key');
-  integer(item.baseRevision, 'outbox.baseRevision');
-  integer(item.revision, 'outbox.revision', 1);
-  requireValue(
-    item.revision === item.baseRevision + 1,
-    'outbox revision sequence',
-  );
-  timestamp(item.at, 'outbox.at');
-  integer(item.attempts, 'outbox.attempts');
-  requireValue(
-    item.state === 'pending' || item.state === 'conflict',
-    'outbox.state',
-  );
-  validateCommand(item.command);
-}
+import { sameLotProduct } from '../domain/lots';
+import type { StockLot, Warehouse } from '../domain/types';
+import { validateInspection } from '../domain/quality/validation';
+import { validateEnvelope } from './commandCodec';
+import {
+  integer,
+  list,
+  record,
+  requireValue,
+  text,
+  timestamp,
+  unique,
+  validateLot,
+  type RecordValue,
+} from './schema';
 
 /** Decode persisted data only after checking every field used by the application. */
 export function decodeSnapshot(raw: string): Warehouse {
@@ -150,7 +48,7 @@ export function decodeSnapshot(raw: string): Warehouse {
   const activity = state.activity as unknown[];
   const outbox = state.outbox as unknown[];
   const applied = state.applied as unknown[];
-  stock.forEach((item, index) => lot(item, `stock[${index}]`, true));
+  stock.forEach((item, index) => validateLot(item, `stock[${index}]`, true));
   jobs.forEach((value, index) => {
     const item = record(value, `jobs[${index}]`);
     for (const field of ['key', 'reference', 'recipient', 'destination', 'due'])
@@ -226,31 +124,34 @@ export function decodeSnapshot(raw: string): Warehouse {
   outbox.forEach(validateEnvelope);
   applied.forEach(key => text(key, 'applied key'));
   const warehouse = parsed as Warehouse;
+  const jobKeys = new Set(warehouse.jobs.map(job => job.key));
+  const lotsByKey = new Map(warehouse.stock.map(lot => [lot.key, lot]));
+  const appliedKeys = new Set(warehouse.applied);
+  const activityByKey = new Map(
+    warehouse.activity.map(entry => [entry.key, entry]),
+  );
+  const inspectionByKey = new Map<string, Warehouse['inspections'][number]>();
   warehouse.inspections.forEach(item => {
     try {
       validateInspection(item);
     } catch {
       throw new Error('Invalid snapshot: quality inspection');
     }
+    inspectionByKey.set(item.key, item);
     requireValue(
       item.subjectKind === 'job'
-        ? warehouse.jobs.some(job => job.key === item.subjectKey)
-        : warehouse.stock.some(lotEntry => lotEntry.key === item.subjectKey),
+        ? jobKeys.has(item.subjectKey)
+        : lotsByKey.has(item.subjectKey),
       'inspection subject reference',
     );
     const creationKey = item.key.slice('inspection-'.length);
     requireValue(
-      item.key.startsWith('inspection-') &&
-        warehouse.applied.includes(creationKey),
+      item.key.startsWith('inspection-') && appliedKeys.has(creationKey),
       'inspection creation command reference',
     );
+    const creation = activityByKey.get(`activity-${creationKey}`);
     requireValue(
-      warehouse.activity.some(
-        entry =>
-          entry.key === `activity-${creationKey}` &&
-          entry.jobKey === item.subjectKey &&
-          entry.at === item.openedAt,
-      ),
+      creation?.jobKey === item.subjectKey && creation.at === item.openedAt,
       'inspection creation audit reference',
     );
   });
@@ -272,10 +173,6 @@ export function decodeSnapshot(raw: string): Warehouse {
     'stock',
   );
   unique(
-    warehouse.stock.map(item => item.sku),
-    'stock SKU',
-  );
-  unique(
     warehouse.jobs.map(item => item.key),
     'jobs',
   );
@@ -295,14 +192,11 @@ export function decodeSnapshot(raw: string): Warehouse {
   warehouse.outbox.forEach((item, index) => {
     if (item.command.type === 'quality.start') {
       const command = item.command;
+      const inspection = inspectionByKey.get(`inspection-${item.key}`);
       requireValue(
-        warehouse.inspections.some(
-          inspection =>
-            inspection.key === `inspection-${item.key}` &&
-            inspection.subjectKind === command.subjectKind &&
-            inspection.subjectKey === command.subjectKey &&
-            inspection.inspector === command.inspector,
-        ),
+        inspection?.subjectKind === command.subjectKind &&
+          inspection.subjectKey === command.subjectKey &&
+          inspection.inspector === command.inspector,
         'quality start reference',
       );
     } else if (
@@ -310,9 +204,7 @@ export function decodeSnapshot(raw: string): Warehouse {
       item.command.type === 'quality.sign'
     ) {
       const command = item.command;
-      const inspection = warehouse.inspections.find(
-        candidate => candidate.key === command.inspectionKey,
-      );
+      const inspection = inspectionByKey.get(command.inspectionKey);
       requireValue(inspection, 'quality command inspection reference');
       if (command.type === 'quality.sign')
         requireValue(
@@ -332,9 +224,15 @@ export function decodeSnapshot(raw: string): Warehouse {
     );
   });
   const available = new Map<string, number>();
-  for (const item of warehouse.stock.filter(
-    stockEntry => stockEntry.kind === 'finished',
-  )) {
+  const products = new Map<string, StockLot>();
+  for (const item of warehouse.stock) {
+    const product = products.get(item.sku);
+    requireValue(
+      !product || sameLotProduct(product, item),
+      'stock SKU mismatch',
+    );
+    products.set(item.sku, item);
+    if (item.kind !== 'finished') continue;
     const total = (available.get(item.sku) ?? 0) + item.quantity;
     requireValue(
       Number.isSafeInteger(total),
@@ -358,6 +256,34 @@ export function decodeSnapshot(raw: string): Warehouse {
         reserved.set(line.sku, total);
       }
     }
+  }
+  for (const job of warehouse.jobs) {
+    if (job.dispatchedLots === undefined) continue;
+    requireValue(job.stage === 'dispatched', 'lot debits before dispatch');
+    list(job.dispatchedLots, 'job.dispatchedLots');
+    const remaining = new Map<string, number>();
+    for (const line of job.lines) {
+      const total = (remaining.get(line.sku) ?? 0) + line.picked;
+      integer(total, 'job shipped quantity');
+      remaining.set(line.sku, total);
+    }
+    const seen = new Set<string>();
+    for (const value of job.dispatchedLots) {
+      const debit = record(value, 'job.dispatchedLots entry');
+      text(debit.lotKey, 'job.dispatchedLots lotKey');
+      integer(debit.quantity, 'job.dispatchedLots quantity', 1);
+      requireValue(!seen.has(debit.lotKey), 'duplicate dispatch lot');
+      seen.add(debit.lotKey);
+      const lot = lotsByKey.get(debit.lotKey);
+      requireValue(lot?.kind === 'finished', 'dispatch lot reference');
+      const leftover = (remaining.get(lot.sku) ?? 0) - debit.quantity;
+      requireValue(leftover >= 0, 'dispatch lot exceeds picked quantity');
+      remaining.set(lot.sku, leftover);
+    }
+    requireValue(
+      [...remaining.values()].every(quantity => quantity === 0),
+      'dispatch lots do not cover picked quantity',
+    );
   }
   return warehouse;
 }

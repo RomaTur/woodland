@@ -1,13 +1,19 @@
 import React from 'react';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
-import { useWarehouse } from '../src/app/warehouse/WarehouseProvider';
+import {
+  useWarehouse,
+  useWarehouseCommand,
+  useWarehouseData,
+} from '../src/state/warehouse/useWarehouse';
 import { Jobs } from '../src/features/dispatch/DispatchScreen';
 import { execute } from '../src/domain/engine';
 import { createSeed } from '../src/domain/seed';
 import type { Command } from '../src/domain/types';
 
-jest.mock('../src/app/warehouse/WarehouseProvider', () => ({
+jest.mock('../src/state/warehouse/useWarehouse', () => ({
   useWarehouse: jest.fn(),
+  useWarehouseCommand: jest.fn(),
+  useWarehouseData: jest.fn(),
 }));
 
 const mockedWarehouse = useWarehouse as jest.Mock;
@@ -40,6 +46,8 @@ const input = (id: string) =>
 beforeEach(async () => {
   state = createSeed();
   busy = false;
+  (useWarehouseCommand as jest.Mock).mockImplementation(() => mockedWarehouse());
+  (useWarehouseData as jest.Mock).mockImplementation(select => select(state));
   apply({ type: 'begin', jobKey: 'job-101' });
   apply({
     type: 'count',
@@ -124,4 +132,25 @@ test('locks both drafts until confirmation is durably saved', async () => {
   expect(input('shortage-line-1').props.value).toBe('Surface defect');
   expect(state.jobs[0].lines[0].picked).toBe(1);
   expect(button('picking-finish').props.disabled).toBe(false);
+});
+
+test('lists the lots and cells for a product stocked in several locations', async () => {
+  const original = state.stock.find(lot => lot.key === 'lot-tabletop-oak')!;
+  apply({
+    type: 'receive',
+    lot: { ...original, location: 'Г-04', quantity: 4 },
+  });
+  const added = state.stock.at(-1)!;
+  await act(async () => tree.update(<Jobs />));
+
+  expect(
+    tree.root.findAll(
+      node => node.props.children === 'lot-tabletop-oak · Г-01 · 12 шт.',
+    ),
+  ).not.toHaveLength(0);
+  expect(
+    tree.root.findAll(
+      node => node.props.children === `${added.key} · Г-04 · 4 шт.`,
+    ),
+  ).not.toHaveLength(0);
 });

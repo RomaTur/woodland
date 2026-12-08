@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { useWarehouse } from '../../../app/warehouse/WarehouseProvider';
+import {
+  useWarehouseCommand,
+  useWarehouseData,
+} from '../../../state/warehouse/useWarehouse';
 import type { Job, PickLine } from '../../../domain/types';
 import { Button, Field, Tag, styles } from '../../../shared/ui';
 
@@ -13,7 +16,11 @@ export function CountLine({
   line: PickLine;
   onDirty: (value: boolean) => void;
 }) {
-  const { run, busy } = useWarehouse();
+  const { run, busy } = useWarehouseCommand();
+  const stock = useWarehouseData(snapshot => snapshot.stock);
+  const lots = stock.filter(
+    lot => lot.kind === 'finished' && lot.sku === line.sku,
+  );
   const [quantity, setQuantity] = useState(
     line.counted ? String(line.picked) : '',
   );
@@ -21,13 +28,19 @@ export function CountLine({
   return (
     <View style={styles.panel}>
       <View style={styles.spread}>
-        <Tag>{line.location}</Tag>
+        {lots.length <= 1 && <Tag>{lots[0]?.location ?? line.location}</Tag>}
         {line.counted && <Tag>Подтверждено {line.picked} шт.</Tag>}
       </View>
       <Text style={styles.heading}>{line.label}</Text>
       <Text style={styles.muted}>
         {line.sku} · требуется {line.requested} шт.
       </Text>
+      {lots.length > 1 &&
+        lots.map(lot => (
+          <Text key={lot.key} style={styles.muted}>
+            {`${lot.key} · ${lot.location} · ${lot.quantity} шт.`}
+          </Text>
+        ))}
       <Field
         label="Отобрано, шт."
         testID={'pick-' + line.key}

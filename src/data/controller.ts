@@ -7,7 +7,8 @@ import type {
   TransportReply,
   Warehouse,
 } from '../domain/types';
-import { decodeSnapshot, validateCommand } from './validation';
+import { decodeSnapshot } from './snapshotCodec';
+import { validateCommand } from './commandCodec';
 
 export type ContextSupplier = () => Pick<CommandContext, 'key' | 'at'>;
 

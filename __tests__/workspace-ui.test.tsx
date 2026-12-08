@@ -2,12 +2,22 @@ import React from 'react';
 import { Alert } from 'react-native';
 import { act, create, ReactTestRenderer } from 'react-test-renderer';
 import { Workspace } from '../src/app/navigation/Workspace';
-import { useWarehouse } from '../src/app/warehouse/WarehouseProvider';
+import {
+  useClearWarehouseError,
+  useWarehouse,
+  useWarehouseData,
+} from '../src/state/warehouse/useWarehouse';
 import { createSeed } from '../src/domain/seed';
 import { execute } from '../src/domain/engine';
 import { Command } from '../src/domain/types';
 
-jest.mock('../src/app/warehouse/WarehouseProvider', () => ({ useWarehouse: jest.fn() }));
+jest.mock('../src/state/warehouse/useWarehouse', () => ({
+  useClearWarehouseError: jest.fn(),
+  useWarehouse: jest.fn(),
+  useWarehouseBusy: () => false,
+  useWarehouseData: jest.fn(),
+  useWarehouseError: () => '',
+}));
 jest.mock('../src/features/session/AuthGate', () => ({
   useInspector: () => ({ name: 'Демо инспектор', lock: jest.fn() }),
 }));
@@ -26,11 +36,11 @@ const tap = async (id: string) =>
 
 beforeEach(async () => {
   state = createSeed();
+  (useWarehouseData as jest.Mock).mockImplementation(select => select(state));
+  (useClearWarehouseError as jest.Mock).mockReturnValue(clearError);
   (useWarehouse as jest.Mock).mockImplementation(() => ({
     state,
     busy: false,
-    error: '',
-    clearError,
     run: async (command: Command) => {
       state = execute(state, command, {
         key: 'workspace-' + (state.revision + 1),
@@ -94,4 +104,32 @@ test('opening a document is read-only and starting its inspection creates one dr
   await tap('document-start');
   expect(state.inspections).toHaveLength(1);
   expect(control('inspection-marking', 'onChangeText')).toBeDefined();
+});
+
+test('finds a specific stock lot by code even when it shares an article', async () => {
+  const original = state.stock.find(lot => lot.key === 'lot-tabletop-oak')!;
+  state = execute(
+    state,
+    {
+      type: 'receive',
+      lot: { ...original, location: 'Г-04', quantity: 4 },
+    },
+    {
+      key: 'stock-lot-test',
+      at: '2026-01-10T12:00:00.000Z',
+      expectedRevision: state.revision,
+    },
+  );
+  const added = state.stock.at(-1)!;
+  await tap('app-menu');
+  await tap('nav-stock');
+  const newLotId = `stock-${added.sku}-${added.key}`;
+  expect(control(newLotId)).toBeDefined();
+
+  await act(async () =>
+    control('stock-search', 'onChangeText').props.onChangeText(added.key),
+  );
+  expect(control(`stock-${original.sku}-${original.key}`)).toBeUndefined();
+  await tap(newLotId);
+  expect(control('inventory-count', 'onChangeText').props.value).toBe('4');
 });

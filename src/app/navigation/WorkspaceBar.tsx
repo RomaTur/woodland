@@ -1,20 +1,22 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { palette } from '../../shared/ui';
+import {
+  useWarehouseBusy,
+  useWarehouseData,
+} from '../../state/warehouse/useWarehouse';
 
 export function WorkspaceBar({
   title,
   inspectorName,
-  pending,
-  busy,
   onMenu,
 }: {
   title: string;
   inspectorName: string;
-  pending: number;
-  busy: boolean;
   onMenu: () => void;
 }) {
+  const pending = useWarehouseData(snapshot => snapshot.outbox.length);
+  const busy = useWarehouseBusy();
   return (
     <View
       style={{

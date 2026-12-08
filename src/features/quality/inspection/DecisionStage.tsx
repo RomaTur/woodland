@@ -1,8 +1,8 @@
+import type { DecisionStageProps } from './inspection.types';
 import React from 'react';
 import { Text, View } from 'react-native';
-import { CRITERIA } from '../../../quality/catalogue';
-import { reportText } from '../../../quality/report';
-import type { Inspection } from '../../../quality/types';
+import { CRITERIA } from '../../../domain/quality/catalogue';
+import { reportText } from '../../../domain/quality/report';
 import { Button, Field, Notice, styles } from '../../../shared/ui';
 import { InspectionSummary } from './InspectionSummary';
 import { ui } from './styles';
@@ -20,20 +20,7 @@ export function DecisionStage({
   pdf,
   reportDetails,
   toggleReportDetails,
-}: {
-  item: Inspection;
-  editable: boolean;
-  done: number;
-  conclusion: string;
-  changeConclusion: (value: string) => void;
-  locked: boolean;
-  issues: string[];
-  dirty: boolean;
-  hasPendingInput: boolean;
-  pdf: boolean;
-  reportDetails: boolean;
-  toggleReportDetails: () => void;
-}) {
+}: DecisionStageProps) {
   return (
     <View style={ui.workBlock}>
       <View style={ui.resultHeading}>

@@ -4,7 +4,7 @@ import type {
   Transport,
   TransportReply,
 } from '../domain/types';
-import { validateEnvelope } from './validation';
+import { validateEnvelope } from './commandCodec';
 
 export type SimulatorMode = 'online' | 'offline' | 'conflict';
 type Receipt = { key: string; fingerprint: string; revision: number };

@@ -26,5 +26,6 @@ jest.mock('react-native-reanimated', () => {
     withTiming: value => value,
     interpolateColor: (value, _input, output) => output[value],
     ReduceMotion: { System: 'system' },
+    FadeIn: { duration: () => ({ reduceMotion: () => undefined }) },
   };
 });

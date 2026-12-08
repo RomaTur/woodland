@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useWarehouse } from '../../app/warehouse/WarehouseProvider';
+import { useWarehouseData } from '../../state/warehouse/useWarehouse';
 import { stageLabel } from '../../domain/stageLabel';
 import { Button, Heading, Tag, palette, styles } from '../../shared/ui';
 import { JobDetail } from './components/JobDetail';
 
 export function Jobs({ onInspect }: { onInspect?: (key: string) => void }) {
-  const { state } = useWarehouse();
+  const jobs = useWarehouseData(snapshot => snapshot.jobs);
   const [selected, setSelected] = useState('');
   const [showDone, setShowDone] = useState(false);
-  const job = state.jobs.find(j => j.key === selected);
+  const job = jobs.find(j => j.key === selected);
   if (job)
     return (
       <JobDetail
@@ -19,7 +19,7 @@ export function Jobs({ onInspect }: { onInspect?: (key: string) => void }) {
         onBack={() => setSelected('')}
       />
     );
-  const jobs = state.jobs.filter(j =>
+  const visibleJobs = jobs.filter(j =>
     showDone ? j.stage === 'dispatched' : j.stage !== 'dispatched',
   );
   return (
@@ -33,7 +33,7 @@ export function Jobs({ onInspect }: { onInspect?: (key: string) => void }) {
           Завершённые
         </Button>
       </View>
-      {jobs.map(j => (
+      {visibleJobs.map(j => (
         <Pressable
           accessibilityRole="button"
           testID={'job-' + j.key}
@@ -76,7 +76,7 @@ export function Jobs({ onInspect }: { onInspect?: (key: string) => void }) {
           </View>
         </Pressable>
       ))}
-      {!jobs.length && (
+      {!visibleJobs.length && (
         <View style={styles.panel}>
           <Text style={styles.heading}>Здесь пока нет заданий</Text>
           <Text style={styles.muted}>

@@ -1,7 +1,7 @@
 import { execute, reservedQuantity } from '../src/domain/engine';
 import { createSeed } from '../src/domain/seed';
 import type { Command, StockLot, Warehouse } from '../src/domain/types';
-import type { InspectionFields } from '../src/quality/types';
+import type { InspectionFields } from '../src/domain/quality/types';
 
 const at = '2026-11-16T09:00:00.000Z';
 const jobKey = 'job-101';
@@ -524,7 +524,20 @@ describe('warehouse commands', () => {
     },
   );
 
-  it('rejects duplicate SKU receipts so each catalogue SKU stays unambiguous', () => {
+  it('adds a new lot for a matching product without changing the original lot', () => {
+    const before = freeze(createSeed());
+    const original = before.stock.find(lot => lot.sku === oakSku)!;
+    const state = apply(before, {
+      type: 'receive',
+      lot: { ...original, location: 'Г-04', quantity: 4 },
+    });
+    expect(state.stock.filter(lot => lot.sku === oakSku)).toEqual([
+      original,
+      { ...original, key: 'lot-command-1', location: 'Г-04', quantity: 4 },
+    ]);
+  });
+
+  it('rejects duplicate SKU receipts for a different product', () => {
     expect(() =>
       apply(createSeed(), {
         type: 'receive',

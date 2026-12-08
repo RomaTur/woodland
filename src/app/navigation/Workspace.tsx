@@ -13,10 +13,14 @@ import { Quality } from '../../features/quality/QualityScreen';
 import { useInspector } from '../../features/session/AuthGate';
 import { Stock } from '../../features/stock/StockScreen';
 import { Notice, palette } from '../../shared/ui';
-import { useWarehouse } from '../warehouse/WarehouseProvider';
+import {
+  useClearWarehouseError,
+  useWarehouseError,
+} from '../../state/warehouse/useWarehouse';
 import { sections, type SectionName, type WorkspaceRoutes } from './routes';
 import { WorkspaceBar } from './WorkspaceBar';
 import { WorkspaceMenu } from './WorkspaceMenu';
+import { simulator } from '../warehouseRuntime';
 
 const Stack = createNativeStackNavigator<WorkspaceRoutes>();
 const names = Object.keys(sections) as SectionName[];
@@ -45,7 +49,7 @@ function WorkspaceScreen({
   route,
 }: NativeStackScreenProps<WorkspaceRoutes, SectionName>) {
   const page = route.name;
-  const { state, error, clearError, busy } = useWarehouse();
+  const clearError = useClearWarehouseError();
   const inspector = useInspector();
   const [dirty, setDirty] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -122,7 +126,7 @@ function WorkspaceScreen({
     ) : page === 'history' ? (
       <History />
     ) : page === 'sync' ? (
-      <Sync />
+      <Sync modeControl={simulator} />
     ) : (
       <Overview go={selectSection} />
     );
@@ -132,15 +136,9 @@ function WorkspaceScreen({
       <WorkspaceBar
         title={sections[page]}
         inspectorName={inspector.name}
-        pending={state.outbox.length}
-        busy={busy}
         onMenu={() => setMenu(true)}
       />
-      {!!error && (
-        <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
-          <Notice text={error} />
-        </View>
-      )}
+      <WorkspaceError />
       {page === 'quality' ? (
         <Quality focusKey={route.params?.focusKey} onDirty={setDirty} />
       ) : (
@@ -167,4 +165,13 @@ function WorkspaceScreen({
       />
     </View>
   );
+}
+
+function WorkspaceError() {
+  const error = useWarehouseError();
+  return error ? (
+    <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+      <Notice text={error} />
+    </View>
+  ) : null;
 }
